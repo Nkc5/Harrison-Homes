@@ -4,6 +4,10 @@ import cors from "cors";
 import "./config/db.js";
 import { errorHandler } from "./utils/customError.js";
 import projectRouter from "./routes/project_route.js";
+import propertyRouter from "./routes/property_route.js";
+import useSubmissionRouter from "./routes/user_submission_route.js";
+import blogRouter from "./routes/blog_route.js";
+import testimonialRouter from "./routes/testimonial_route.js";
 
 config();
 
@@ -14,6 +18,10 @@ app.use(express.urlencoded({ extended: true, limit: "50mb" }));
 app.use(cors());
 
 app.use("/api/v1", projectRouter);
+app.use("/api/v2", propertyRouter);
+app.use("/api/v3", useSubmissionRouter);
+app.use("/api/v4", blogRouter);
+app.use("/api/v5", testimonialRouter);
 
 app.use(errorHandler);
 

@@ -24,12 +24,12 @@ const createDetailsTable = async () => {
         property_id    UUID REFERENCES properties(property_id) ON DELETE CASCADE,
         details_id      UUID DEFAULT uuid_generate_v4(),
         short_description   VARCHAR(255),
-        description     VARCHAR(255),
+        description     TEXT,
         address         VARCHAR(255),
-        amenities       VARCHAR(255),
-        details           VARCHAR(255),
+        amenities       JSONB,
+        details           JSONB,
         status          status_enum DEFAULT 'active',
-          createt_at      TIMESTAMP  DEFAULT CURRENT_TIMESTAMP,
+          created_at      TIMESTAMP  DEFAULT CURRENT_TIMESTAMP,
         updated_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
         `;

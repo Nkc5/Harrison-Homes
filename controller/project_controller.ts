@@ -1,6 +1,6 @@
 import pool from "../config/db.js";
 import { Request, Response, NextFunction } from "express";
-import { NotFoundError } from "../utils/customError.js";
+import { NotFoundError, BadRequestError } from "../utils/customError.js";
 
 export async function createProjects(
   req: Request,
@@ -78,7 +78,7 @@ export const getAllProjects = async (
         d.amenities,
         d.details,
         d.status,
-        d.createt_at AS details_created_at,
+        d.created_at AS details_created_at,
         d.updated_at AS details_updated_at
       FROM 
         projects p
@@ -129,7 +129,7 @@ export const getProjectByID = async (
         d.amenities,
         d.details,
         d.status,
-        d.createt_at AS details_created_at,
+        d.created_at AS details_created_at,
         d.updated_at AS details_updated_at
       FROM 
         projects p
@@ -177,48 +177,93 @@ export const updateProject = async (
       short_description,
     } = req.body;
 
+    console.log("body", req.body);
+
+    // Validate project ID
+    if (!id) {
+      throw new NotFoundError("Project ID is required");
+    }
+
+    // Validate that at least one field is provided for update
+    if (
+      !name &&
+      !description &&
+      !address &&
+      !details &&
+      !amenities &&
+      !short_description
+    ) {
+      throw new BadRequestError("At least one field must be provided for update");
+    }
+
     await client.query("BEGIN");
 
-    const { rows } = await client.query(
+    // Check if the project exists
+    const projectCheck = await client.query(
       `SELECT * FROM projects WHERE project_id = $1`,
       [id]
     );
 
-    if (rows.length === 0) {
+    if (projectCheck.rows.length === 0) {
       throw new NotFoundError("Project not found");
     }
 
-    const updateProjectQuery = `
-UPDATE projects
-SET name = $1, update_at = CURRENT_TIMESTAMP
-WHERE project_id = $2
-`;
+    // Update projects table (if name is provided)
+    let projectResponse;
+    
+    if (name) {
+      projectResponse = await client.query(
+        `UPDATE projects
+         SET name = $1, updated_at = CURRENT_TIMESTAMP
+         WHERE project_id = $2`,
+        [name, id]
+      );
+    }
 
-    await client.query(updateProjectQuery, [name, id]);
+    let detailsUpdateResult;
 
-    const updateDetailsQuery = `
-    UPDATE details
-    SET short_description = $1, description = $2, address = $3, details = $4, amenities = $5, updated_at = CURRENT_TIMESTAMP
-    WHERE project_id = $6
-  `;
-    await client.query(updateDetailsQuery, [
-      short_description,
-      description,
-      address,
-      details,
-      amenities,
-      id,
-    ]);
+    // Update details table (if any detail fields are provided)
+    if (description || address || details || amenities || short_description) {
+      const updateDetailsQuery = `
+        UPDATE details
+        SET
+          description = COALESCE($1, description),
+          address = COALESCE($2, address),
+          details = COALESCE($3, details),
+          amenities = COALESCE($4, amenities),
+          short_description = COALESCE($5, short_description),
+          updated_at = CURRENT_TIMESTAMP
+        WHERE project_id = $6
+        RETURNING *;
+      `;
+
+      const updateDetailsValues = [
+        description,
+        address,
+        details,
+        amenities,
+        short_description,
+        id,
+      ];
+
+       detailsUpdateResult = await client.query(
+        updateDetailsQuery,
+        updateDetailsValues
+      );
+
+      console.log("Updated Details:", detailsUpdateResult.rows);
+    }
 
     await client.query("COMMIT");
 
     res.status(200).json({
       error: false,
-      message:"Project and details updated successfully"
+      message: "Project updated successfully",
+      data: {...detailsUpdateResult?.rows[0], ...projectResponse?.rows[0]}, // You can include updated data here if needed
     });
-
-
   } catch (error) {
+    await client.query("ROLLBACK");
+    console.error("Error updating project:", error);
     next(error);
   } finally {
     client.release();

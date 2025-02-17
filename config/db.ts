@@ -4,6 +4,12 @@ import createUserTable from '../models/user_model.js'
 import createPropertTable from '../models/properties_model.js'
 import createProjectTable from '../models/project_model.js';
 import createDetailsTable from '../models/details_model.js';
+import createUserSubmissionTable from '../models/user_submission_model.js';
+import createImageTable from '../models/images_model.js';
+import createVideoTable from '../models/videos_model.js';
+import createBlogTable from '../models/blog_model.js';
+import createServiceTable from '../models/services_model.js';
+import createTestimonialTable from '../models/testimonial_model.js';
 
 dotenv.config();
 const { Pool } = pkg;
@@ -17,12 +23,18 @@ const pool = new Pool({
 });
 
 pool.connect()
-  .then(() =>
+  .then( () =>
     {
       createUserTable();
       createPropertTable();
       createProjectTable();
       createDetailsTable();
+      createUserSubmissionTable();
+      createImageTable();
+      createVideoTable();
+      createBlogTable();
+      createServiceTable();
+      createTestimonialTable();
 
       console.log('✅ Connected to PostgreSQL')
     }) 
