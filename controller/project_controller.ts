@@ -1,0 +1,270 @@
+import pool from "../config/db.js";
+import { Request, Response, NextFunction } from "express";
+import { NotFoundError } from "../utils/customError.js";
+
+export async function createProjects(
+  req: Request,
+  res: Response,
+  next: NextFunction
+) {
+  const client = await pool.connect();
+
+  try {
+    const {
+      name,
+      short_description,
+      description,
+      address,
+      details,
+      amenities,
+    } = req.body;
+
+    const projectQuery = `
+       INSERT INTO projects(name) 
+        VALUES ($1) 
+        RETURNING *;
+        `;
+
+    const { rows } = await client.query(projectQuery, [name]);
+    console.log(rows);
+
+    const project_id = rows[0].project_id;
+
+    const detailsQuery = `
+     INSERT INTO details (project_id, short_description, description, address, details, amenities)
+  VALUES ($1, $2, $3, $4, $5, $6) 
+  RETURNING *;
+    `;
+    const detail = await client.query(detailsQuery, [
+      project_id,
+      short_description,
+      description,
+      address,
+      details,
+      amenities,
+    ]);
+
+    console.log("details", detail.rows[0]);
+    res.status(201).json({
+      error: false,
+      message: "success",
+      data: { ...rows[0], ...detail.rows[0] },
+    });
+  } catch (error) {
+    next(error);
+  } finally {
+    client.release();
+  }
+}
+
+export const getAllProjects = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+) => {
+  const client = await pool.connect();
+
+  try {
+    const query = ` 
+       SELECT 
+        p.project_id,
+        p.name AS project_name,
+        p.created_at AS project_created_at,
+        p.updated_at AS project_updated_at,
+        d.details_id,
+        d.short_description,
+        d.description,
+        d.address,
+        d.amenities,
+        d.details,
+        d.status,
+        d.createt_at AS details_created_at,
+        d.updated_at AS details_updated_at
+      FROM 
+        projects p
+      LEFT JOIN 
+        details d
+      ON 
+        p.project_id = d.project_id;
+    `;
+
+    const project = await client.query(query);
+
+    res.status(200).json({
+      error: false,
+      message: "success",
+      data: project.rows,
+    });
+  } catch (error) {
+    next(error);
+  } finally {
+    client.release();
+  }
+};
+
+export const getProjectByID = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+) => {
+  const client = await pool.connect();
+
+  try {
+    const { id } = req.params;
+
+    if (!id) {
+      throw new NotFoundError("project_id not found");
+    }
+
+    const query = `
+    SELECT 
+        p.project_id,
+        p.name AS project_name,
+        p.created_at AS project_created_at,
+        p.updated_at AS project_updated_at,
+        d.details_id,
+        d.short_description,
+        d.description,
+        d.address,
+        d.amenities,
+        d.details,
+        d.status,
+        d.createt_at AS details_created_at,
+        d.updated_at AS details_updated_at
+      FROM 
+        projects p
+      LEFT JOIN 
+        details d
+      ON 
+        p.project_id = d.project_id
+      WHERE 
+        p.project_id = $1;
+    `;
+
+    const { rows } = await client.query(query, [id]);
+
+    if (rows.length === 0) {
+      throw new NotFoundError("Project not found");
+    }
+
+    res.status(200).json({
+      error: false,
+      message: "success",
+      data: rows[0],
+    });
+  } catch (error) {
+    next(error);
+  } finally {
+    client.release();
+  }
+};
+
+export const updateProject = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+) => {
+  const client = await pool.connect();
+
+  try {
+    const { id } = req.params;
+    const {
+      name,
+      description,
+      address,
+      details,
+      amenities,
+      short_description,
+    } = req.body;
+
+    await client.query("BEGIN");
+
+    const { rows } = await client.query(
+      `SELECT * FROM projects WHERE project_id = $1`,
+      [id]
+    );
+
+    if (rows.length === 0) {
+      throw new NotFoundError("Project not found");
+    }
+
+    const updateProjectQuery = `
+UPDATE projects
+SET name = $1, update_at = CURRENT_TIMESTAMP
+WHERE project_id = $2
+`;
+
+    await client.query(updateProjectQuery, [name, id]);
+
+    const updateDetailsQuery = `
+    UPDATE details
+    SET short_description = $1, description = $2, address = $3, details = $4, amenities = $5, updated_at = CURRENT_TIMESTAMP
+    WHERE project_id = $6
+  `;
+    await client.query(updateDetailsQuery, [
+      short_description,
+      description,
+      address,
+      details,
+      amenities,
+      id,
+    ]);
+
+    await client.query("COMMIT");
+
+    res.status(200).json({
+      error: false,
+      message:"Project and details updated successfully"
+    });
+
+
+  } catch (error) {
+    next(error);
+  } finally {
+    client.release();
+  }
+};
+
+export const deleteProject = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+) => {
+  const client = await pool.connect();
+
+  try {
+    const { id } = req.params;
+
+    await client.query("BEGIN");
+
+    const deleteDetailsQuery = `
+      DELETE FROM details
+      WHERE project_id = $1;
+`;
+
+    await client.query(deleteDetailsQuery, [id]);
+
+    const deleteProjectQuery = `
+        DELETE FROM projects
+        WHERE project_id=$1;
+`;
+
+    const result = await client.query(deleteProjectQuery, [id]);
+
+    if (result.rowCount === 0) {
+      await client.query("ROLLBACK");
+      throw new NotFoundError("Project not found");
+    }
+
+    await client.query("COMMIT");
+
+    res.status(200).json({
+      error: false,
+      message: "Project and associated details deleted successfully",
+    });
+  } catch (error) {
+    next(error);
+  } finally {
+    client.release();
+  }
+};

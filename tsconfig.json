@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "module": "NodeNext", // or "ES2022"
+    "moduleResolution": "NodeNext", // or "Node16"
+    "target": "ESNext", // or "ES2022"
+    "outDir": "./dist",
+    "rootDir": "./",
+    "strict": true,
+    "esModuleInterop": true
+  },
+  "include": ["**/*.ts"],
+  "exclude": ["node_modules"]
+}
