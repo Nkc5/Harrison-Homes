@@ -1,6 +1,7 @@
 import pool from "../config/db.js";
 import { Request, Response, NextFunction } from "express";
 import { NotFoundError, BadRequestError } from "../utils/customError.js";
+import { uploadToS3 } from "../config/multer.js";
 
 export async function createProjects(
   req: Request,
@@ -30,6 +31,7 @@ export async function createProjects(
 
     const project_id = rows[0].project_id;
 
+
     const detailsQuery = `
      INSERT INTO details (project_id, short_description, description, address, details, amenities)
   VALUES ($1, $2, $3, $4, $5, $6) 
@@ -44,11 +46,32 @@ export async function createProjects(
       amenities,
     ]);
 
+    const files = Array.isArray(req.files) 
+  ? req.files 
+  : Object.values(req.files || {}).flat();
+
+    const imageUrls: string[] = []; 
+    for (const file of files) { 
+      const url = await uploadToS3(file);
+      imageUrls.push(url);
+
+
+      const imagesQuery = `
+        INSERT INTO images (project_id, image_url)
+        VALUES ($1, $2)
+        RETURNING *;
+      `;
+      const imageResult = await client.query(imagesQuery, [project_id, url]);
+      console.log("Image inserted:", imageResult.rows[0]);
+    }
+
+
+
     console.log("details", detail.rows[0]);
     res.status(201).json({
       error: false,
       message: "success",
-      data: { ...rows[0], ...detail.rows[0] },
+      data: { ...rows[0], ...detail.rows[0],  images: imageUrls},
     });
   } catch (error) {
     next(error);
@@ -65,8 +88,8 @@ export const getAllProjects = async (
   const client = await pool.connect();
 
   try {
-    const query = ` 
-       SELECT 
+    const query = `
+      SELECT
         p.project_id,
         p.name AS project_name,
         p.created_at AS project_created_at,
@@ -79,13 +102,17 @@ export const getAllProjects = async (
         d.details,
         d.status,
         d.created_at AS details_created_at,
-        d.updated_at AS details_updated_at
-      FROM 
+        d.updated_at AS details_updated_at,
+        json_agg(i.image_url) AS image_urls  
+      FROM
         projects p
-      LEFT JOIN 
-        details d
-      ON 
-        p.project_id = d.project_id;
+      LEFT JOIN
+        details d ON p.project_id = d.project_id
+      LEFT JOIN
+        images i ON p.project_id = i.project_id
+      GROUP BY  
+        p.project_id, p.name, p.created_at, p.updated_at, d.details_id, d.short_description, 
+        d.description, d.address, d.amenities, d.details, d.status, d.created_at, d.updated_at;
     `;
 
     const project = await client.query(query);
@@ -93,7 +120,10 @@ export const getAllProjects = async (
     res.status(200).json({
       error: false,
       message: "success",
-      data: project.rows,
+      data: project.rows.map(row => ({
+        ...row,
+        image_urls: row.image_urls || [] 
+      }))
     });
   } catch (error) {
     next(error);
@@ -117,7 +147,7 @@ export const getProjectByID = async (
     }
 
     const query = `
-    SELECT 
+      SELECT 
         p.project_id,
         p.name AS project_name,
         p.created_at AS project_created_at,
@@ -130,15 +160,19 @@ export const getProjectByID = async (
         d.details,
         d.status,
         d.created_at AS details_created_at,
-        d.updated_at AS details_updated_at
+        d.updated_at AS details_updated_at,
+        json_agg(i.image_url) AS image_urls  
       FROM 
         projects p
       LEFT JOIN 
-        details d
-      ON 
-        p.project_id = d.project_id
+        details d ON p.project_id = d.project_id
+      LEFT JOIN
+        images i ON p.project_id = i.project_id
       WHERE 
-        p.project_id = $1;
+        p.project_id = $1
+      GROUP BY 
+        p.project_id, p.name, p.created_at, p.updated_at, d.details_id, d.short_description, 
+        d.description, d.address, d.amenities, d.details, d.status, d.created_at, d.updated_at;
     `;
 
     const { rows } = await client.query(query, [id]);
@@ -150,7 +184,10 @@ export const getProjectByID = async (
     res.status(200).json({
       error: false,
       message: "success",
-      data: rows[0],
+      data: { 
+        ...rows[0],
+        image_urls: rows[0].image_urls || [] 
+      }
     });
   } catch (error) {
     next(error);
@@ -193,7 +230,9 @@ export const updateProject = async (
       !amenities &&
       !short_description
     ) {
-      throw new BadRequestError("At least one field must be provided for update");
+      throw new BadRequestError(
+        "At least one field must be provided for update"
+      );
     }
 
     await client.query("BEGIN");
@@ -210,7 +249,7 @@ export const updateProject = async (
 
     // Update projects table (if name is provided)
     let projectResponse;
-    
+
     if (name) {
       projectResponse = await client.query(
         `UPDATE projects
@@ -246,7 +285,7 @@ export const updateProject = async (
         id,
       ];
 
-       detailsUpdateResult = await client.query(
+      detailsUpdateResult = await client.query(
         updateDetailsQuery,
         updateDetailsValues
       );
@@ -259,7 +298,7 @@ export const updateProject = async (
     res.status(200).json({
       error: false,
       message: "Project updated successfully",
-      data: {...detailsUpdateResult?.rows[0], ...projectResponse?.rows[0]}, // You can include updated data here if needed
+      data: { ...detailsUpdateResult?.rows[0], ...projectResponse?.rows[0] }, // You can include updated data here if needed
     });
   } catch (error) {
     await client.query("ROLLBACK");

@@ -1,6 +1,7 @@
 import pool from "../config/db.js";
 import { Request, Response, NextFunction } from "express";
-import { NotFoundError } from "../utils/customError.js";
+import { NotFoundError, BadRequestError } from "../utils/customError.js";
+import { uploadToS3 } from "../config/multer.js";
 
 export async function createProperty(
   req: Request,
@@ -44,14 +45,32 @@ export async function createProperty(
       amenities,
     ]);
 
+    const files = Array.isArray(req.files)
+      ? req.files
+      : Object.values(req.files || {}).flat();
+
+    const imageUrls: string[] = [];
+    for (const file of files) {
+      const url = await uploadToS3(file);
+      imageUrls.push(url);
+
+      const imagesQuery = `
+          INSERT INTO images (property_id, image_url)
+          VALUES ($1, $2)
+          RETURNING *;
+        `;
+      const imageResult = await client.query(imagesQuery, [property_id, url]);
+      console.log("Image inserted:", imageResult.rows[0]);
+    }
+
     console.log("details", detail.rows[0]);
     res.status(201).json({
       error: false,
       message: "success",
-      data: { ...rows[0], ...detail.rows[0] },
+      data: { ...rows[0], ...detail.rows[0], images: imageUrls },
     });
   } catch (error) {
-    console.log(error)
+    console.log(error);
     next(error);
   } finally {
     client.release();
@@ -79,22 +98,29 @@ export const getAllProperties = async (
         d.amenities,
         d.details,
         d.status,
-        d.createt_at AS details_created_at,
-        d.updated_at AS details_updated_at
-      FROM 
+        d.created_at AS details_created_at,
+        d.updated_at AS details_updated_at,
+        json_agg(i.image_url) AS image_urls  
+      FROM
         properties p
-      LEFT JOIN 
-        details d
-      ON 
-        p.property_id = d.property_id;
+      LEFT JOIN
+        details d ON p.property_id = d.property_id
+      LEFT JOIN
+        images i ON p.property_id = i.property_id
+      GROUP BY  
+        p.property_id, p.name, p.createt_at, p.updated_at, d.details_id, d.short_description, 
+        d.description, d.address, d.amenities, d.details, d.status, d.created_at, d.updated_at;
     `;
 
-    const project = await client.query(query);
+    const property = await client.query(query);
 
     res.status(200).json({
       error: false,
       message: "success",
-      data: project.rows,
+      data: property.rows.map((row) => ({
+        ...row,
+        image_urls: row.image_urls || [],
+      })),
     });
   } catch (error) {
     next(error);
@@ -130,16 +156,20 @@ export const getPropertyByID = async (
         d.amenities,
         d.details,
         d.status,
-        d.createt_at AS details_created_at,
-        d.updated_at AS details_updated_at
-      FROM 
+        d.created_at AS details_created_at,
+        d.updated_at AS details_updated_at,
+         json_agg(i.image_url) AS image_urls  
+      FROM
         properties p
-      LEFT JOIN 
-        details d
-      ON 
-        p.property_id = d.property_id
-      WHERE 
-        p.property_id = $1;
+      LEFT JOIN
+        details d ON p.property_id = d.property_id
+      LEFT JOIN
+        images i ON p.property_id = i.property_id
+         WHERE 
+        p.property_id = $1
+      GROUP BY  
+        p.property_id, p.name, p.createt_at, p.updated_at, d.details_id, d.short_description, 
+        d.description, d.address, d.amenities, d.details, d.status, d.created_at, d.updated_at;
     `;
 
     const { rows } = await client.query(query, [id]);
@@ -171,96 +201,91 @@ export const updateProperty = async (
     const { id } = req.params;
     const {
       name,
+      short_description,
       description,
       address,
-      details,
       amenities,
-      short_description,
+      details,
     } = req.body;
 
+    console.log("body", req.body);
+
     if (!id) {
-      throw new NotFoundError("id not found");
+      throw new NotFoundError("Property ID is required");
+    }
+
+    if (!name && !description && !address && !amenities) {
+      throw new BadRequestError(
+        "At least one field must be provided for update"
+      );
     }
 
     await client.query("BEGIN");
 
-    const { rows } = await client.query(
-      `SELECT * FROM projects WHERE project_id = $1`,
+    const propertyCheck = await client.query(
+      `SELECT * FROM properties WHERE property_id = $1`,
       [id]
     );
 
-    if (rows.length === 0) {
-      throw new NotFoundError("Project not found");
+    if (propertyCheck.rows.length === 0) {
+      throw new NotFoundError("Property not found");
     }
 
-    const projectUpdates = [];
-    const projectValues = [];
-    let valueIndex = 1;
+    let propertyResponse;
 
-    if (name !== undefined) {
-      projectUpdates.push(`name = $${valueIndex}`);
-      projectValues.push(name);
-      valueIndex++;
-    }
-
-    if (projectUpdates.length > 0) {
-      const updateProjectQuery = `
-        UPDATE projects
-        SET ${projectUpdates.join(", ")}, updated_at = CURRENT_TIMESTAMP
-        WHERE project_id = $${valueIndex}
-      `;
-      projectValues.push(id);
-      await client.query(updateProjectQuery, projectValues);
+    if (name) {
+      propertyResponse = await client.query(
+        `UPDATE properties
+         SET name = $1, updated_at = CURRENT_TIMESTAMP
+         WHERE property_id = $2
+         RETURNING *`,
+        [name, id]
+      );
     }
 
-    // Dynamically construct the UPDATE query for details table
-    const detailsUpdates = [];
-    const detailsValues = [];
-    valueIndex = 1;
+    let detailsUpdateResult;
 
-    if (short_description !== undefined) {
-      detailsUpdates.push(`short_description = $${valueIndex}`);
-      detailsValues.push(short_description);
-      valueIndex++;
-    }
-    if (description !== undefined) {
-      detailsUpdates.push(`description = $${valueIndex}`);
-      detailsValues.push(description);
-      valueIndex++;
-    }
-    if (address !== undefined) {
-      detailsUpdates.push(`address = $${valueIndex}`);
-      detailsValues.push(address);
-      valueIndex++;
-    }
-    if (details !== undefined) {
-      detailsUpdates.push(`details = $${valueIndex}`);
-      detailsValues.push(details);
-      valueIndex++;
-    }
-    if (amenities !== undefined) {
-      detailsUpdates.push(`amenities = $${valueIndex}`);
-      detailsValues.push(amenities);
-      valueIndex++;
-    }
-
-    if (detailsUpdates.length > 0) {
+    if (description || address || amenities || short_description || details) {
       const updateDetailsQuery = `
         UPDATE details
-        SET ${detailsUpdates.join(", ")}, updated_at = CURRENT_TIMESTAMP
-        WHERE project_id = $${valueIndex}
+        SET
+          short_description  = COALESCE($1, short_description),
+          description = COALESCE($2, description),
+          address = COALESCE($3, address),
+          amenities = COALESCE($4, amenities),
+          details = COALESCE($5, details),
+          updated_at = CURRENT_TIMESTAMP
+        WHERE property_id = $6
+        RETURNING *;
       `;
-      detailsValues.push(id);
-      await client.query(updateDetailsQuery, detailsValues);
+
+      const updateDetailsValues = [
+        short_description,
+        description,
+        address,
+        amenities,
+        details,
+        id,
+      ];
+
+      detailsUpdateResult = await client.query(
+        updateDetailsQuery,
+        updateDetailsValues
+      );
+
+      console.log("Updated Details:", detailsUpdateResult.rows);
     }
 
     await client.query("COMMIT");
 
     res.status(200).json({
       error: false,
-      message: "Project and details updated successfully",
+      message: "Property updated successfully",
+      data: { ...detailsUpdateResult?.rows[0], ...propertyResponse?.rows[0] },
     });
   } catch (error) {
+    await client.query("ROLLBACK");
+    console.error("Error updating property:", error);
     next(error);
   } finally {
     client.release();

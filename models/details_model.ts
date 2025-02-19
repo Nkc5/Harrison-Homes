@@ -26,8 +26,8 @@ const createDetailsTable = async () => {
         short_description   VARCHAR(255),
         description     TEXT,
         address         VARCHAR(255),
-        amenities       JSONB,
-        details           JSONB,
+        amenities       TEXT,
+        details           TEXT,
         status          status_enum DEFAULT 'active',
           created_at      TIMESTAMP  DEFAULT CURRENT_TIMESTAMP,
         updated_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
