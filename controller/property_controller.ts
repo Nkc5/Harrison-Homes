@@ -51,7 +51,7 @@ export async function createProperty(
 
     const imageUrls: string[] = [];
     for (const file of files) {
-      const url = await uploadToS3(file);
+      const url = await uploadToS3("properties",file);
       imageUrls.push(url);
 
       const imagesQuery = `

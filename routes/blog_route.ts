@@ -4,9 +4,13 @@ import { createBlog, getAllBlogs, getBlogByID, deleteBlog , updateBlog} from '..
 
 const router = Router();
 
+const storage = multer.memoryStorage();
+const upload = multer({storage});
 
 
-router.post('/blog', createBlog);
+
+
+router.post('/blog',upload.array('files'), createBlog);
 router.get('/blogs', getAllBlogs);
 router.get('/blog/:id', getBlogByID);
 router.put('/blog/:id', updateBlog);

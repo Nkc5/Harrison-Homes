@@ -52,7 +52,7 @@ export async function createProjects(
 
     const imageUrls: string[] = []; 
     for (const file of files) { 
-      const url = await uploadToS3(file);
+      const url = await uploadToS3("projects", file);
       imageUrls.push(url);
 
 

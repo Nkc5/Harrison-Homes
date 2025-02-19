@@ -6,7 +6,9 @@
     "outDir": "./dist",
     "rootDir": "./",
     "strict": true,
-    "esModuleInterop": true
+    "esModuleInterop": true,
+    "noImplicitAny": true,
+    "strictNullChecks": true
   },
   "include": ["**/*.ts"],
   "exclude": ["node_modules"]

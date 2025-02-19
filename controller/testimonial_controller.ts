@@ -1,6 +1,7 @@
 import pool from "../config/db.js";
 import { Request, Response, NextFunction } from "express";
 import { NotFoundError } from "../utils/customError.js";
+import { uploadToS3 } from "../config/multer.js";
 
 export async function createTestimonial(
   req: Request,
@@ -18,9 +19,23 @@ export async function createTestimonial(
       image_url,
     } = req.body;
 
+
+    const files = Array.isArray(req.files)
+      ? req.files
+      : Object.values(req.files || {}).flat();
+
+    const imageUrls: string[] = [];
+
+    for (const file of files) {
+      const url = await uploadToS3("testimonials", file);
+      imageUrls.push(url);
+    }
+
+
+
     const query = `
-     INSERT INTO testimonials (headline, customer_name, description, customer_thumbnail, image_url)
-  VALUES ($1, $2, $3, $4, $5) 
+     INSERT INTO testimonials (headline, customer_name, description, customer_thumbnail, image_urls)
+  VALUES ($1, $2, $3, $4, $5::jsonb) 
   RETURNING *;
     `;
     const detail = await client.query(query, [
@@ -28,7 +43,7 @@ export async function createTestimonial(
       customer_name,
       description,
       customer_thumbnail,
-      image_url,
+      JSON.stringify(imageUrls),
     ]);
 
     console.log("details", detail.rows[0]);

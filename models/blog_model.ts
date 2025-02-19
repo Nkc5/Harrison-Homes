@@ -16,7 +16,7 @@ const createBlogTable = async () => {
         author  VARCHAR(100),
         date     DATE,
         body_text   VARCHAR(255),
-        media_url    VARCHAR(255),
+       image_urls JSONB NOT NULL DEFAULT '[]'::JSONB,
         media_type    VARCHAR(255),
         created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -31,6 +31,5 @@ const createBlogTable = async () => {
     client.release();
   }
 };
-
 
 export default createBlogTable;
