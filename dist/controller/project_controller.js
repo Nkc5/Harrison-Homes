@@ -1,5 +1,6 @@
 import pool from "../config/db.js";
 import { NotFoundError, BadRequestError } from "../utils/customError.js";
+import { uploadToS3 } from "../config/multer.js";
 export async function createProjects(req, res, next) {
     const client = await pool.connect();
     try {
@@ -25,11 +26,26 @@ export async function createProjects(req, res, next) {
             details,
             amenities,
         ]);
+        const files = Array.isArray(req.files)
+            ? req.files
+            : Object.values(req.files || {}).flat();
+        const imageUrls = [];
+        for (const file of files) {
+            const url = await uploadToS3("projects", file);
+            imageUrls.push(url);
+            const imagesQuery = `
+        INSERT INTO images (project_id, image_url)
+        VALUES ($1, $2)
+        RETURNING *;
+      `;
+            const imageResult = await client.query(imagesQuery, [project_id, url]);
+            console.log("Image inserted:", imageResult.rows[0]);
+        }
         console.log("details", detail.rows[0]);
         res.status(201).json({
             error: false,
             message: "success",
-            data: { ...rows[0], ...detail.rows[0] },
+            data: { ...rows[0], ...detail.rows[0], images: imageUrls },
         });
     }
     catch (error) {
@@ -42,8 +58,8 @@ export async function createProjects(req, res, next) {
 export const getAllProjects = async (req, res, next) => {
     const client = await pool.connect();
     try {
-        const query = ` 
-       SELECT 
+        const query = `
+      SELECT
         p.project_id,
         p.name AS project_name,
         p.created_at AS project_created_at,
@@ -56,19 +72,26 @@ export const getAllProjects = async (req, res, next) => {
         d.details,
         d.status,
         d.created_at AS details_created_at,
-        d.updated_at AS details_updated_at
-      FROM 
+        d.updated_at AS details_updated_at,
+        json_agg(i.image_url) AS image_urls  
+      FROM
         projects p
-      LEFT JOIN 
-        details d
-      ON 
-        p.project_id = d.project_id;
+      LEFT JOIN
+        details d ON p.project_id = d.project_id
+      LEFT JOIN
+        images i ON p.project_id = i.project_id
+      GROUP BY  
+        p.project_id, p.name, p.created_at, p.updated_at, d.details_id, d.short_description, 
+        d.description, d.address, d.amenities, d.details, d.status, d.created_at, d.updated_at;
     `;
         const project = await client.query(query);
         res.status(200).json({
             error: false,
             message: "success",
-            data: project.rows,
+            data: project.rows.map(row => ({
+                ...row,
+                image_urls: row.image_urls || []
+            }))
         });
     }
     catch (error) {
@@ -86,7 +109,7 @@ export const getProjectByID = async (req, res, next) => {
             throw new NotFoundError("project_id not found");
         }
         const query = `
-    SELECT 
+      SELECT 
         p.project_id,
         p.name AS project_name,
         p.created_at AS project_created_at,
@@ -99,15 +122,19 @@ export const getProjectByID = async (req, res, next) => {
         d.details,
         d.status,
         d.created_at AS details_created_at,
-        d.updated_at AS details_updated_at
+        d.updated_at AS details_updated_at,
+        json_agg(i.image_url) AS image_urls  
       FROM 
         projects p
       LEFT JOIN 
-        details d
-      ON 
-        p.project_id = d.project_id
+        details d ON p.project_id = d.project_id
+      LEFT JOIN
+        images i ON p.project_id = i.project_id
       WHERE 
-        p.project_id = $1;
+        p.project_id = $1
+      GROUP BY 
+        p.project_id, p.name, p.created_at, p.updated_at, d.details_id, d.short_description, 
+        d.description, d.address, d.amenities, d.details, d.status, d.created_at, d.updated_at;
     `;
         const { rows } = await client.query(query, [id]);
         if (rows.length === 0) {
@@ -116,7 +143,10 @@ export const getProjectByID = async (req, res, next) => {
         res.status(200).json({
             error: false,
             message: "success",
-            data: rows[0],
+            data: {
+                ...rows[0],
+                image_urls: rows[0].image_urls || []
+            }
         });
     }
     catch (error) {

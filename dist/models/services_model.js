@@ -11,7 +11,7 @@ const createServiceTable = async () => {
         name         VARCHAR(255),
         short_description   VARCHAR(255),
         long_description     VARCHAR(255),
-        images       VARCHAR(255),
+        image_urls JSONB NOT NULL DEFAULT '[]'::JSONB,
           created_at      TIMESTAMP  DEFAULT CURRENT_TIMESTAMP,
         updated_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )

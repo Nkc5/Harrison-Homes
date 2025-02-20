@@ -8,6 +8,8 @@ import propertyRouter from "./routes/property_route.js";
 import useSubmissionRouter from "./routes/user_submission_route.js";
 import blogRouter from "./routes/blog_route.js";
 import testimonialRouter from "./routes/testimonial_route.js";
+import heroRouter from "./routes/hero_route.js";
+import userRouter from "./routes/user_route.js";
 config();
 const app = express();
 app.use(express.json({ limit: "50mb" }));
@@ -18,6 +20,8 @@ app.use("/api/v2", propertyRouter);
 app.use("/api/v3", useSubmissionRouter);
 app.use("/api/v4", blogRouter);
 app.use("/api/v5", testimonialRouter);
+app.use("/api/v6", heroRouter);
+app.use("/api/v7", userRouter);
 app.use(errorHandler);
 process.on("uncaughtException", (err) => {
     console.error("Uncaught Exception:", err);

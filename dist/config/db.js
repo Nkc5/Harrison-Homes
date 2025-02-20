@@ -10,6 +10,8 @@ import createVideoTable from '../models/videos_model.js';
 import createBlogTable from '../models/blog_model.js';
 import createServiceTable from '../models/services_model.js';
 import createTestimonialTable from '../models/testimonial_model.js';
+import createHeroTable from '../models/hero_model.js';
+import createLatestProjectTable from '../models/latest_projects.js';
 dotenv.config();
 const { Pool } = pkg;
 const pool = new Pool({
@@ -17,7 +19,8 @@ const pool = new Pool({
     host: process.env.DB_HOST,
     database: process.env.DB_NAME,
     password: process.env.DB_PASSWORD,
-    port: Number(process.env.DB_PORT)
+    port: Number(process.env.DB_PORT),
+    ssl: { rejectUnauthorized: false },
 });
 pool.connect()
     .then(() => {
@@ -31,6 +34,8 @@ pool.connect()
     createBlogTable();
     createServiceTable();
     createTestimonialTable();
+    createHeroTable();
+    createLatestProjectTable();
     console.log('✅ Connected to PostgreSQL');
 })
     .catch(err => console.error('❌ Database connection error', err));

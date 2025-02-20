@@ -1,17 +1,36 @@
 import pool from "../config/db.js";
-import { NotFoundError } from "../utils/customError.js";
+import { NotFoundError, BadRequestError } from "../utils/customError.js";
+import { uploadToS3 } from "../config/multer.js";
 export const createBlog = async (req, res, next) => {
     const client = await pool.connect();
     try {
-        const { headline, sub_headline, author, date, body_text, media_url, media_type } = req.body;
+        const { headline, sub_headline, author, date, body_text, media_type, } = req.body;
+        const files = Array.isArray(req.files)
+            ? req.files
+            : Object.values(req.files || {}).flat();
+        const imageUrls = [];
+        for (const file of files) {
+            const url = await uploadToS3("blogs", file);
+            imageUrls.push(url);
+        }
         const query = `
-        INSERT INTO blogs(headline, sub_headline, author, date, body_text, media_url, media_type)
-        VALUES ($1, $2, $3, $4, $5, $6, $7)
+        INSERT INTO blogs(headline, sub_headline, author, date, body_text, image_urls, media_type)
+        VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)
         RETURNING *;
         `;
-        const { rows } = await client.query(query, [headline, sub_headline, author, date, body_text, media_url, media_type]);
+        const { rows } = await client.query(query, [
+            headline,
+            sub_headline,
+            author,
+            date,
+            body_text,
+            JSON.stringify(imageUrls),
+            media_type,
+        ]);
         res.status(201).json({
-            error: false, message: "success", data: rows[0]
+            error: false,
+            message: "success",
+            data: rows[0],
         });
     }
     catch (error) {
@@ -64,6 +83,68 @@ export const getBlogByID = async (req, res, next) => {
         });
     }
     catch (error) {
+        next(error);
+    }
+    finally {
+        client.release();
+    }
+};
+export const updateBlog = async (req, res, next) => {
+    const client = await pool.connect();
+    try {
+        const { id } = req.params;
+        if (!id) {
+            throw new NotFoundError("id is mandatory");
+        }
+        const { headline, sub_headline, author, date, body_text, media_url, media_type, } = req.body;
+        if (!headline &&
+            !sub_headline &&
+            !author &&
+            !date &&
+            !body_text &&
+            !media_type &&
+            !media_url) {
+            throw new BadRequestError("At least one field must be provided for update");
+        }
+        await client.query("BEGIN");
+        const ifExist = await client.query(`SELECT * FROM blogs WHERE blog_id = $1`, [id]);
+        if (ifExist.rows.length === 0) {
+            throw new NotFoundError("Blog not found");
+        }
+        const query = `
+    UPDATE blogs
+    SET
+      headline = COALESCE($1, headline),
+      sub_headline = COALESCE($2, sub_headline),
+      author = COALESCE($3, author),
+      date = COALESCE($4, date),
+      body_text= COALESCE($5, body_text),
+      media_url= COALESCE($6, media_url),
+      media_type= COALESCE($7, media_type),
+      updated_at = CURRENT_TIMESTAMP
+      WHERE blog_id = $8
+      RETURNING *;
+    `;
+        await client.query("COMMIT");
+        const { rows } = await client.query(query, [
+            headline,
+            sub_headline,
+            author,
+            date,
+            body_text,
+            media_url,
+            media_type,
+            id,
+        ]);
+        res.status(200).json({
+            error: false,
+            message: "success",
+            data: rows[0],
+        });
+    }
+    catch (error) {
+        await client.query("ROLLBACK");
+        console.log(error);
         next(error);
     }
     finally {
