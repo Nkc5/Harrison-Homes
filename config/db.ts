@@ -11,6 +11,7 @@ import createBlogTable from '../models/blog_model.js';
 import createServiceTable from '../models/services_model.js';
 import createTestimonialTable from '../models/testimonial_model.js';
 import createHeroTable from '../models/hero_model.js';
+import createLatestProjectTable from '../models/latest_projects.js';
 
 dotenv.config();
 const { Pool } = pkg;
@@ -38,6 +39,7 @@ pool.connect()
       createServiceTable();
       createTestimonialTable();
       createHeroTable();
+      createLatestProjectTable();
 
       console.log('✅ Connected to PostgreSQL')
     }) 
