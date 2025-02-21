@@ -71,7 +71,7 @@ export const getAllServices = async (
   }
 };
 
-export const getLatestProjectByID = async (
+export const getServiceByID = async (
   req: Request,
   res: Response,
   next: NextFunction
@@ -168,7 +168,7 @@ export const updateService = async (
   }
 };
 
-export const deleteBlog = async (
+export const deleteService = async (
   req: Request,
   res: Response,
   next: NextFunction

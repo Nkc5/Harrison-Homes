@@ -10,6 +10,7 @@ import blogRouter from "./routes/blog_route.js";
 import testimonialRouter from "./routes/testimonial_route.js";
 import heroRouter from "./routes/hero_route.js";
 import userRouter from "./routes/user_route.js";
+import serviceRouter from "./routes/service_route.js";
 
 config();
 
@@ -26,6 +27,7 @@ app.use("/api/v4", blogRouter);
 app.use("/api/v5", testimonialRouter);
 app.use("/api/v6", heroRouter);
 app.use("/api/v7", userRouter);
+app.use("/api/v8", serviceRouter);
 
 app.use(errorHandler);
 

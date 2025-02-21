@@ -53,7 +53,7 @@ export const getAllServices = async (req, res, next) => {
         client.release();
     }
 };
-export const getLatestProjectByID = async (req, res, next) => {
+export const getServiceByID = async (req, res, next) => {
     const client = await pool.connect();
     try {
         const { id } = req.params;
@@ -122,7 +122,7 @@ export const updateService = async (req, res, next) => {
         client.release();
     }
 };
-export const deleteBlog = async (req, res, next) => {
+export const deleteService = async (req, res, next) => {
     const client = await pool.connect();
     try {
         const { id } = req.params;
