@@ -13,7 +13,7 @@ const createPropertTable = async () => {
         id     SERIAL PRIMARY KEY,
         property_id   UUID UNIQUE DEFAULT uuid_generate_v4(),
         name       VARCHAR(100),
-        createt_at      TIMESTAMP  DEFAULT CURRENT_TIMESTAMP,
+        created_at      TIMESTAMP  DEFAULT CURRENT_TIMESTAMP,
         updated_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
         `;

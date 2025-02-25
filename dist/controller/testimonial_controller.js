@@ -4,15 +4,24 @@ import { uploadToS3 } from "../config/multer.js";
 export async function createTestimonial(req, res, next) {
     const client = await pool.connect();
     try {
-        const { headline, description, customer_name, customer_thumbnail, image_url, } = req.body;
-        const files = Array.isArray(req.files)
-            ? req.files
-            : Object.values(req.files || {}).flat();
-        const imageUrls = [];
-        for (const file of files) {
-            const url = await uploadToS3("testimonials", file);
-            imageUrls.push(url);
+        const { headline, description, customer_name } = req.body;
+        const files = req.files;
+        const customerImage = files["customer_image"]
+            ? files["customer_image"][0]
+            : null;
+        const propertyImages = files["property_image"] || [];
+        let customerImageUrl = null;
+        if (customerImage) {
+            customerImageUrl = await uploadToS3("testimonials", customerImage);
         }
+        const propertyImageUrls = [];
+        for (const propertyImage of propertyImages) {
+            const url = await uploadToS3("testimonials", propertyImage);
+            propertyImageUrls.push(url);
+        }
+        console.log("customer Image URLs:", customerImageUrl);
+        console.log("Property Image URLs:", propertyImageUrls);
+        console.log("Stringified JSON:", JSON.stringify(propertyImageUrls));
         const query = `
      INSERT INTO testimonials (headline, customer_name, description, customer_thumbnail, image_urls)
   VALUES ($1, $2, $3, $4, $5::jsonb) 
@@ -22,8 +31,8 @@ export async function createTestimonial(req, res, next) {
             headline,
             customer_name,
             description,
-            customer_thumbnail,
-            JSON.stringify(imageUrls),
+            JSON.stringify(customerImageUrl),
+            JSON.stringify(propertyImageUrls),
         ]);
         console.log("details", detail.rows[0]);
         res.status(201).json({

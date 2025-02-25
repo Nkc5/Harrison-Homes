@@ -8,7 +8,7 @@ const createVideoTable = async () => {
         CREATE TABLE IF NOT EXISTS videos(
         id SERIAL PRIMARY KEY,
         video_id  UUID UNIQUE DEFAULT uuid_generate_v4(),
-        youtube_url  varchar(255) NOT NULL,
+        youtube_url  varchar(255),
          project_id UUID REFERENCES  projects(project_id) ON DELETE CASCADE,
         property_id  UUID REFERENCES properties(property_id) ON DELETE CASCADE,
         created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -16,10 +16,10 @@ const createVideoTable = async () => {
         )
         `;
         await client.query(query);
-        console.log("✅ image table created successfully");
+        console.log("✅ video table created successfully");
     }
     catch (error) {
-        console.error("❌ Error creating image table:", error);
+        console.error("❌ Error creating video table:", error);
     }
     finally {
         client.release();

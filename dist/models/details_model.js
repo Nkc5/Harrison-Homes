@@ -9,7 +9,7 @@ const createDetailsTable = async () => {
     DO $$ 
     BEGIN
       IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'status_enum') THEN
-        CREATE TYPE status_enum AS ENUM ('active', 'inactive', 'completed');
+        CREATE TYPE status_enum AS ENUM ('Upcoming', 'Ongoing', 'Completed');
       END IF;
     END $$;
   `);
@@ -20,11 +20,12 @@ const createDetailsTable = async () => {
         property_id    UUID REFERENCES properties(property_id) ON DELETE CASCADE,
         details_id      UUID DEFAULT uuid_generate_v4(),
         short_description   VARCHAR(255),
-        description     TEXT,
+        long_description     TEXT,
         address         VARCHAR(255),
         amenities       TEXT,
-        details           TEXT,
-        status          status_enum DEFAULT 'active',
+        overview           TEXT,
+        google_map         TEXT,
+        status          status_enum DEFAULT 'Completed',
           created_at      TIMESTAMP  DEFAULT CURRENT_TIMESTAMP,
         updated_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )

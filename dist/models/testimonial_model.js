@@ -8,10 +8,10 @@ const createTestimonialTable = async () => {
         CREATE TABLE IF NOT EXISTS testimonials(
         id SERIAL PRIMARY KEY,
         testimonial_id    UUID UNIQUE DEFAULT uuid_generate_v4(),
+        customer_name       VARCHAR(100),
         headline       VARCHAR(100),
         description       VARCHAR(255),
-        customer_name       VARCHAR(100),
-        customer_thumbnail   VARCHAR(255),
+        customer_thumbnail  JSONB NOT NULL DEFAULT '[]'::JSONB,
          image_urls JSONB NOT NULL DEFAULT '[]'::JSONB,
           created_at      TIMESTAMP  DEFAULT CURRENT_TIMESTAMP,
         updated_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP

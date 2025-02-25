@@ -11,27 +11,33 @@ export async function createTestimonial(
   const client = await pool.connect();
 
   try {
-    const {
-      headline,
-      description,
-      customer_name,
-      customer_thumbnail,
-      image_url,
-    } = req.body;
+    const { headline, description, customer_name } = req.body;
 
-
-    const files = Array.isArray(req.files)
-      ? req.files
-      : Object.values(req.files || {}).flat();
-
-    const imageUrls: string[] = [];
-
-    for (const file of files) {
-      const url = await uploadToS3("testimonials", file);
-      imageUrls.push(url);
+    interface UploadedFiles {
+      [fieldname: string]: Express.Multer.File[];
     }
 
+    const files = req.files as UploadedFiles;
 
+    const customerImage = files["customer_image"]
+      ? files["customer_image"][0]
+      : null;
+    const propertyImages = files["property_image"] || [];
+
+    let customerImageUrl = null;
+    if (customerImage) {
+      customerImageUrl = await uploadToS3("testimonials", customerImage);
+    }
+
+    const propertyImageUrls = [];
+    for (const propertyImage of propertyImages) {
+      const url = await uploadToS3("testimonials", propertyImage);
+      propertyImageUrls.push(url);
+    }
+
+    console.log("customer Image URLs:", customerImageUrl);
+    console.log("Property Image URLs:", propertyImageUrls);
+console.log("Stringified JSON:", JSON.stringify(propertyImageUrls));
 
     const query = `
      INSERT INTO testimonials (headline, customer_name, description, customer_thumbnail, image_urls)
@@ -42,8 +48,8 @@ export async function createTestimonial(
       headline,
       customer_name,
       description,
-      customer_thumbnail,
-      JSON.stringify(imageUrls),
+      JSON.stringify(customerImageUrl),
+      JSON.stringify(propertyImageUrls),
     ]);
 
     console.log("details", detail.rows[0]);

@@ -12,6 +12,7 @@ import createServiceTable from '../models/services_model.js';
 import createTestimonialTable from '../models/testimonial_model.js';
 import createHeroTable from '../models/hero_model.js';
 import createLatestProjectTable from '../models/latest_projects.js';
+import createFAQTable from '../models/faqs_model.js';
 
 dotenv.config();
 const { Pool } = pkg;
@@ -22,7 +23,7 @@ const pool = new Pool({
   database: process.env.DB_NAME,
   password: process.env.DB_PASSWORD,
   port: Number(process.env.DB_PORT),
-  ssl: { rejectUnauthorized: false },
+  // ssl: { rejectUnauthorized: false },
 });
 
 pool.connect()
@@ -40,6 +41,7 @@ pool.connect()
       createTestimonialTable();
       createHeroTable();
       createLatestProjectTable();
+      createFAQTable();
 
       console.log('✅ Connected to PostgreSQL')
     }) 

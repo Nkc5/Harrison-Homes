@@ -4,7 +4,7 @@ import { uploadToS3 } from "../config/multer.js";
 export const createBlog = async (req, res, next) => {
     const client = await pool.connect();
     try {
-        const { headline, sub_headline, author, date, body_text, media_type, } = req.body;
+        const { headline, sub_headline, author, date, body_text, type, video_url } = req.body;
         const files = Array.isArray(req.files)
             ? req.files
             : Object.values(req.files || {}).flat();
@@ -14,8 +14,8 @@ export const createBlog = async (req, res, next) => {
             imageUrls.push(url);
         }
         const query = `
-        INSERT INTO blogs(headline, sub_headline, author, date, body_text, image_urls, media_type)
-        VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)
+        INSERT INTO blogs(headline, sub_headline, author, date, body_text, image_urls, type, video_url)
+        VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8)
         RETURNING *;
         `;
         const { rows } = await client.query(query, [
@@ -25,7 +25,8 @@ export const createBlog = async (req, res, next) => {
             date,
             body_text,
             JSON.stringify(imageUrls),
-            media_type,
+            type,
+            video_url
         ]);
         res.status(201).json({
             error: false,

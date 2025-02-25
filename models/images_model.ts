@@ -12,7 +12,7 @@ const createImageTable = async () => {
         CREATE TABLE IF NOT EXISTS images(
         id SERIAL PRIMARY KEY,
         image_id  UUID UNIQUE DEFAULT uuid_generate_v4(),
-        image_url  varchar(255) NOT NULL,
+        image_url  JSONB NOT NULL DEFAULT '[]'::JSONB,
         project_id UUID REFERENCES  projects(project_id) ON DELETE CASCADE,
         property_id  UUID REFERENCES properties(property_id) ON DELETE CASCADE,
         created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,

@@ -17,7 +17,8 @@ export const createBlog = async (
       author,
       date,
       body_text,
-      media_type,
+      type,
+      video_url
     } = req.body;
 
     const files = Array.isArray(req.files)
@@ -32,8 +33,8 @@ export const createBlog = async (
     }
 
     const query = `
-        INSERT INTO blogs(headline, sub_headline, author, date, body_text, image_urls, media_type)
-        VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)
+        INSERT INTO blogs(headline, sub_headline, author, date, body_text, image_urls, type, video_url)
+        VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8)
         RETURNING *;
         `;
     const { rows } = await client.query(query, [
@@ -43,7 +44,8 @@ export const createBlog = async (
       date,
       body_text,
       JSON.stringify(imageUrls),
-      media_type,
+      type,
+      video_url
     ]);
 
     res.status(201).json({

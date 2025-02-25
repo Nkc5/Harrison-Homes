@@ -4,7 +4,7 @@ import { uploadToS3 } from "../config/multer.js";
 export async function createProjects(req, res, next) {
     const client = await pool.connect();
     try {
-        const { name, short_description, description, address, details, amenities, } = req.body;
+        const { name, short_description, long_description, address, overview, amenities, google_map, youtube_url, status } = req.body;
         const projectQuery = `
        INSERT INTO projects(name) 
         VALUES ($1) 
@@ -14,17 +14,19 @@ export async function createProjects(req, res, next) {
         console.log(rows);
         const project_id = rows[0].project_id;
         const detailsQuery = `
-     INSERT INTO details (project_id, short_description, description, address, details, amenities)
-  VALUES ($1, $2, $3, $4, $5, $6) 
+     INSERT INTO details (project_id, short_description, long_description, address, overview, amenities, google_map, status)
+  VALUES ($1, $2, $3, $4, $5, $6, $7, $8) 
   RETURNING *;
     `;
         const detail = await client.query(detailsQuery, [
             project_id,
             short_description,
-            description,
+            long_description,
             address,
-            details,
+            overview,
             amenities,
+            google_map,
+            status
         ]);
         const files = Array.isArray(req.files)
             ? req.files
@@ -33,19 +35,26 @@ export async function createProjects(req, res, next) {
         for (const file of files) {
             const url = await uploadToS3("projects", file);
             imageUrls.push(url);
-            const imagesQuery = `
-        INSERT INTO images (project_id, image_url)
-        VALUES ($1, $2)
-        RETURNING *;
-      `;
-            const imageResult = await client.query(imagesQuery, [project_id, url]);
-            console.log("Image inserted:", imageResult.rows[0]);
         }
+        const imagesQuery = `
+    INSERT INTO images (project_id, image_url)
+    VALUES ($1, $2::jsonb)
+    RETURNING *;
+  `;
+        const imageResult = await client.query(imagesQuery, [project_id, JSON.stringify(imageUrls)]);
+        console.log("Image inserted:", imageResult.rows[0]);
         console.log("details", detail.rows[0]);
+        let video;
+        if (youtube_url) {
+            video = await client.query(`INSERT INTO videos(project_id, youtube_url) VALUES ($1, $2) RETURNING *`, [project_id, youtube_url]);
+        }
+        else {
+            video = { rows: [] };
+        }
         res.status(201).json({
             error: false,
             message: "success",
-            data: { ...rows[0], ...detail.rows[0], images: imageUrls },
+            data: { ...rows[0], ...detail.rows[0], images: imageUrls, videos: video.rows[0] },
         });
     }
     catch (error) {
@@ -73,16 +82,21 @@ export const getAllProjects = async (req, res, next) => {
         d.status,
         d.created_at AS details_created_at,
         d.updated_at AS details_updated_at,
-        json_agg(i.image_url) AS image_urls  
+        COALESCE(json_agg(DISTINCT i.image_url) FILTER (WHERE i.image_url IS NOT NULL), '[]') AS image_urls,
+        COALESCE(json_agg(DISTINCT v.youtube_url) FILTER (WHERE v.youtube_url IS NOT NULL), '[]') AS youtube_urls  
       FROM
         projects p
       LEFT JOIN
         details d ON p.project_id = d.project_id
       LEFT JOIN
         images i ON p.project_id = i.project_id
-      GROUP BY  
-        p.project_id, p.name, p.created_at, p.updated_at, d.details_id, d.short_description, 
-        d.description, d.address, d.amenities, d.details, d.status, d.created_at, d.updated_at;
+      LEFT JOIN
+        videos v ON p.project_id = v.project_id
+     GROUP BY  
+        p.project_id, p.name, p.created_at, p.updated_at, 
+        d.details_id, d.short_description, d.description, 
+        d.address, d.amenities, d.details, d.status, 
+        d.created_at, d.updated_at;
     `;
         const project = await client.query(query);
         res.status(200).json({
@@ -109,7 +123,7 @@ export const getProjectByID = async (req, res, next) => {
             throw new NotFoundError("project_id not found");
         }
         const query = `
-      SELECT 
+      SELECT
         p.project_id,
         p.name AS project_name,
         p.created_at AS project_created_at,
@@ -123,18 +137,22 @@ export const getProjectByID = async (req, res, next) => {
         d.status,
         d.created_at AS details_created_at,
         d.updated_at AS details_updated_at,
-        json_agg(i.image_url) AS image_urls  
-      FROM 
+        COALESCE(json_agg(DISTINCT i.image_url) FILTER (WHERE i.image_url IS NOT NULL), '[]') AS image_urls,
+        COALESCE(json_agg(DISTINCT v.youtube_url) FILTER (WHERE v.youtube_url IS NOT NULL), '[]') AS youtube_urls  
+      FROM
         projects p
-      LEFT JOIN 
+      LEFT JOIN
         details d ON p.project_id = d.project_id
       LEFT JOIN
         images i ON p.project_id = i.project_id
-      WHERE 
-        p.project_id = $1
-      GROUP BY 
-        p.project_id, p.name, p.created_at, p.updated_at, d.details_id, d.short_description, 
-        d.description, d.address, d.amenities, d.details, d.status, d.created_at, d.updated_at;
+      LEFT JOIN
+        videos v ON p.project_id = v.project_id
+       WHERE p.project_id = $1  
+     GROUP BY  
+        p.project_id, p.name, p.created_at, p.updated_at, 
+        d.details_id, d.short_description, d.description, 
+        d.address, d.amenities, d.details, d.status, 
+        d.created_at, d.updated_at;
     `;
         const { rows } = await client.query(query, [id]);
         if (rows.length === 0) {
