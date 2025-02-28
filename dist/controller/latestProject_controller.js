@@ -72,7 +72,7 @@ export const getLatestProjectByID = async (req, res, next) => {
         client.release();
     }
 };
-export const updateBlog = async (req, res, next) => {
+export const updateLatestProject = async (req, res, next) => {
     const client = await pool.connect();
     try {
         const { id } = req.params;
@@ -112,7 +112,7 @@ export const updateBlog = async (req, res, next) => {
         client.release();
     }
 };
-export const deleteBlog = async (req, res, next) => {
+export const deleteLatestProject = async (req, res, next) => {
     const client = await pool.connect();
     try {
         const { id } = req.params;

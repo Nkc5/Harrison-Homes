@@ -48,7 +48,7 @@ export async function loginUser(req, res, next) {
             throw new BadRequestError("password is invalid");
         }
         const user = userExist.rows[0];
-        const token = jwt.sign({ id: user.user_id, role: user.role }, process.env.JWT_SECRET, { expiresIn: "7d" });
+        const token = jwt.sign({ id: user.user_id, role: user.role }, process.env.JWT_SECRET);
         res.status(200).json({
             error: false,
             message: "user login successfully",

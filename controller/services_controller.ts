@@ -27,10 +27,10 @@ export const createService = async (
 
     const query = `
         INSERT INTO services(name, short_description, long_description, image_urls)
-        VALUES ($1, $2, $3. $4)
+        VALUES ($1, $2, $3, $4::jsonb)
         RETURNING *;
         `;
-    const { rows } = await client.query(query, [name, short_description, long_description, imageUrls]);
+    const { rows } = await client.query(query, [name, short_description, long_description, JSON.stringify(imageUrls)]);
 
     res.status(201).json({
       error: false,

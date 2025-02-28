@@ -97,7 +97,7 @@ export const getLatestProjectByID = async (
   }
 };
 
-export const updateBlog = async (
+export const updateLatestProject = async (
   req: Request,
   res: Response,
   next: NextFunction
@@ -156,7 +156,7 @@ export const updateBlog = async (
   }
 };
 
-export const deleteBlog = async (
+export const deleteLatestProject = async (
   req: Request,
   res: Response,
   next: NextFunction
