@@ -2,8 +2,8 @@ import pool from "../config/db.js";
 import { Request, Response, NextFunction } from "express";
 import { NotFoundError, BadRequestError } from "../utils/customError.js";
 import bcrypt from "bcryptjs";
-import jwt from 'jsonwebtoken';
-import {config} from 'dotenv';
+import jwt from "jsonwebtoken";
+import { config } from "dotenv";
 config();
 
 export async function createUser(
@@ -72,25 +72,23 @@ export async function loginUser(
       throw new BadRequestError("password is invalid");
     }
 
-
     const user = userExist.rows[0];
     const token = jwt.sign(
-        { id: user.user_id, role: user.role },
-        process.env.JWT_SECRET as string,
-      );
+      { id: user.user_id, role: user.role },
+      process.env.JWT_SECRET as string
+    );
 
-      res.status(200).json({
-        error: false,
-        message: "user login successfully",
-        token,
-        user: {
-            id: user.user_id,
-            name: user.name,
-            email: user.email,
-            role: user.role,
-          },
-
-      });
+    res.status(200).json({
+      error: false,
+      message: "user login successfully",
+      token,
+      user: {
+        id: user.user_id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+      },
+    });
   } catch (error) {
     console.log(error);
     next(error);
@@ -236,6 +234,35 @@ export async function deleteUser(
       message: "success",
       data: rows[0],
     });
+  } catch (error) {
+    console.log(error);
+    next(error);
+  } finally {
+    client.release();
+  }
+}
+
+export async function logoutUser(
+  req: Request,
+  res: Response,
+  next: NextFunction
+) {
+  const client = await pool.connect();
+
+  try {
+    const token = req.headers["authorization"]?.split(" ")[1];
+
+    if (token) {
+      await client.query("INSERT INTO invalidated_tokens (token) VALUES ($1)", [
+        token,
+      ]);
+      res.status(200).send({
+        error: false,
+        message: "logout successfully",
+      });
+    } else {
+      throw new BadRequestError("No token provided");
+    }
   } catch (error) {
     console.log(error);
     next(error);

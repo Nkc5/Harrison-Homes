@@ -14,6 +14,7 @@ import createHeroTable from '../models/hero_model.js';
 import createLatestProjectTable from '../models/latest_projects.js';
 import createFAQTable from '../models/faqs_model.js';
 import createBlogTypeTable from '../models/blog_type_model.js';
+import createTokenTable from '../models/token_model.js';
 dotenv.config();
 const { Pool } = pkg;
 const pool = new Pool({
@@ -40,6 +41,7 @@ pool.connect()
     createLatestProjectTable();
     createFAQTable();
     createBlogTypeTable();
+    createTokenTable();
     console.log('✅ Connected to PostgreSQL');
 })
     .catch(err => console.error('❌ Database connection error', err));

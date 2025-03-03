@@ -5,7 +5,9 @@ import {
   getAllTestimonial,
   getTestimonialByID,
   deleteTestimonial,
+  updateTestimonial
 } from "../controller/testimonial_controller.js";
+import checkAuth from '../middleware/authentication.js';
 
 const router = Router();
 
@@ -13,16 +15,16 @@ const storage = multer.memoryStorage();
 const upload = multer({ storage });
 
 router.post(
-  "/testimonial",
+  "/testimonial",checkAuth,
   upload.fields([
     { name: "customer_image", maxCount: 1 },
     { name: "property_image", maxCount: 20 },
   ]),
   createTestimonial
 );
-router.get("/testimonials", getAllTestimonial);
-router.get("/testimonial/:id", getTestimonialByID);
-// router.put('/project/:id', updateProject);
-router.delete("/testimonial/:id", deleteTestimonial);
+router.get("/testimonials",checkAuth, getAllTestimonial);
+router.get("/testimonial/:id",checkAuth, getTestimonialByID);
+router.patch('/testimonial/:id',checkAuth, updateTestimonial);
+router.delete("/testimonial/:id",checkAuth, deleteTestimonial);
 
 export default router;

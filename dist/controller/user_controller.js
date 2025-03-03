@@ -1,8 +1,8 @@
 import pool from "../config/db.js";
 import { NotFoundError, BadRequestError } from "../utils/customError.js";
 import bcrypt from "bcryptjs";
-import jwt from 'jsonwebtoken';
-import { config } from 'dotenv';
+import jwt from "jsonwebtoken";
+import { config } from "dotenv";
 config();
 export async function createUser(req, res, next) {
     const client = await pool.connect();
@@ -175,6 +175,31 @@ export async function deleteUser(req, res, next) {
             message: "success",
             data: rows[0],
         });
+    }
+    catch (error) {
+        console.log(error);
+        next(error);
+    }
+    finally {
+        client.release();
+    }
+}
+export async function logoutUser(req, res, next) {
+    const client = await pool.connect();
+    try {
+        const token = req.headers["authorization"]?.split(" ")[1];
+        if (token) {
+            await client.query("INSERT INTO invalidated_tokens (token) VALUES ($1)", [
+                token,
+            ]);
+            res.status(200).send({
+                error: false,
+                message: "logout successfully",
+            });
+        }
+        else {
+            throw new BadRequestError("No token provided");
+        }
     }
     catch (error) {
         console.log(error);
