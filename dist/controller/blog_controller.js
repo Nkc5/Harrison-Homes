@@ -64,50 +64,6 @@ export const createBlog = async (req, res, next) => {
         client.release();
     }
 };
-export const createBlogType = async (req, res, next) => {
-    const client = await pool.connect();
-    try {
-        const { type } = req.body;
-        const query = `
-        INSERT INTO blogs_type(type)
-        VALUES ($1)
-        RETURNING *;
-        `;
-        const { rows } = await client.query(query, [type]);
-        res.status(201).json({
-            error: false,
-            message: "success",
-            data: rows[0],
-        });
-    }
-    catch (error) {
-        console.log(error);
-        next(error);
-    }
-    finally {
-        client.release();
-    }
-};
-export const getAllBlogsType = async (req, res, next) => {
-    const client = await pool.connect();
-    try {
-        const query = ` 
-        SELECT * FROM blogs_type;
-      `;
-        const project = await client.query(query);
-        res.status(200).json({
-            error: false,
-            message: "success",
-            data: project.rows,
-        });
-    }
-    catch (error) {
-        next(error);
-    }
-    finally {
-        client.release();
-    }
-};
 export const getAllBlogs = async (req, res, next) => {
     const client = await pool.connect();
     try {
@@ -163,7 +119,7 @@ export const updateBlog = async (req, res, next) => {
         if (!id) {
             throw new NotFoundError("id is mandatory");
         }
-        const { headline, sub_headline, author, date, body_text, video_url, type, } = req.body;
+        const { headline, sub_headline, author, date, body_text, video_url, type } = req.body;
         if (!headline &&
             !sub_headline &&
             !author &&
@@ -239,6 +195,123 @@ export const deleteBlog = async (req, res, next) => {
         });
     }
     catch (error) {
+        next(error);
+    }
+    finally {
+        client.release();
+    }
+};
+export const createBlogType = async (req, res, next) => {
+    const client = await pool.connect();
+    try {
+        const { type } = req.body;
+        const query = `
+        INSERT INTO blogs_type(type)
+        VALUES ($1)
+        RETURNING *;
+        `;
+        const { rows } = await client.query(query, [type]);
+        res.status(201).json({
+            error: false,
+            message: "success",
+            data: rows[0],
+        });
+    }
+    catch (error) {
+        console.log(error);
+        next(error);
+    }
+    finally {
+        client.release();
+    }
+};
+export const getAllBlogsType = async (req, res, next) => {
+    const client = await pool.connect();
+    try {
+        const query = ` 
+        SELECT * FROM blogs_type;
+      `;
+        const project = await client.query(query);
+        res.status(200).json({
+            error: false,
+            message: "success",
+            data: project.rows,
+        });
+    }
+    catch (error) {
+        next(error);
+    }
+    finally {
+        client.release();
+    }
+};
+export const getBlogTypeById = async (req, res, next) => {
+    const client = await pool.connect();
+    try {
+        const { id } = req.params;
+        const query = `
+        SELECT * FROM blogs_type
+        WHERE blog_type_id = $1;
+        `;
+        const { rows } = await client.query(query, [id]);
+        res.status(201).json({
+            error: false,
+            message: "success",
+            data: rows[0],
+        });
+    }
+    catch (error) {
+        console.log(error);
+        next(error);
+    }
+    finally {
+        client.release();
+    }
+};
+export const updateBlogType = async (req, res, next) => {
+    const client = await pool.connect();
+    try {
+        const { id } = req.params;
+        const { type } = req.body;
+        const query = `
+        UPDATE blogs_type
+        SET
+          type = COALESCE($1, type)
+           WHERE blog_type_id = $2
+         RETURNING *;
+        `;
+        const { rows } = await client.query(query, [type, id]);
+        res.status(201).json({
+            error: false,
+            message: "success",
+            data: rows[0],
+        });
+    }
+    catch (error) {
+        console.log(error);
+        next(error);
+    }
+    finally {
+        client.release();
+    }
+};
+export const deleteBlogType = async (req, res, next) => {
+    const client = await pool.connect();
+    try {
+        const { id } = req.params;
+        const query = `
+        DELETE FROM blogs_type
+          WHERE blog_type_id=$1;
+        `;
+        const { rows } = await client.query(query, [id]);
+        res.status(201).json({
+            error: false,
+            message: "success",
+            data: rows[0],
+        });
+    }
+    catch (error) {
+        console.log(error);
         next(error);
     }
     finally {

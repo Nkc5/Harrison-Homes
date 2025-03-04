@@ -92,7 +92,9 @@ export const updateLatestProject = async (req, res, next) => {
     UPDATE latest_projects
     SET
       name = COALESCE($1, name),
-      video_url = COALESCE($2, video_url),
+      video_url = COALESCE($2, video_url)
+       updated_at = CURRENT_TIMESTAMP
+      WHERE latest_project_id = $3
       RETURNING *;
     `;
         await client.query("COMMIT");

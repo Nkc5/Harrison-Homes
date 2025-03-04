@@ -102,11 +102,13 @@ export const updateService = async (req, res, next) => {
     SET
       name = COALESCE($1, name),
       short_description = COALESCE($2, short_description),
-      long_description = COALESCE($2, long_description),
+      long_description = COALESCE($3, long_description),
+       updated_at = CURRENT_TIMESTAMP
+      WHERE service_id = $4
       RETURNING *;
     `;
         await client.query("COMMIT");
-        const { rows } = await client.query(query, [name, short_description, long_description]);
+        const { rows } = await client.query(query, [name, short_description, long_description, id]);
         res.status(200).json({
             error: false,
             message: "success",
