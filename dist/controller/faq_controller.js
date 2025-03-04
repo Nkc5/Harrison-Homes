@@ -92,7 +92,7 @@ export const updateFAQ = async (req, res, next) => {
     UPDATE faqs
     SET
       question = COALESCE($1, question),
-      answer = COALESCE($2, answer),,
+      answer = COALESCE($2, answer),
       updated_at = CURRENT_TIMESTAMP
       WHERE faq_id = $3
       RETURNING *;

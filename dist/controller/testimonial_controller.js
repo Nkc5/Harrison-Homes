@@ -98,7 +98,7 @@ export const getTestimonialByID = async (req, res, next) => {
 };
 export const updateTestimonial = async (req, res, next) => {
     const { id } = req.params;
-    const { headline, description, customer_name, customer_thumbnail, image_url, } = req.body;
+    const { headline, description, customer_name, } = req.body;
     const client = await pool.connect();
     try {
         const query = `
@@ -106,18 +106,14 @@ export const updateTestimonial = async (req, res, next) => {
       SET headline = COALESCE($1, headline),  -- Use COALESCE for each field
           description = COALESCE($2, description),
           customer_name = COALESCE($3, customer_name),
-          customer_thumbnail = COALESCE($4, customer_thumbnail),
-          image_url = COALESCE($5, image_url),
           updated_at = CURRENT_TIMESTAMP
-      WHERE testimonial_id = $6
+      WHERE testimonial_id = $4
       RETURNING *;
     `;
         const values = [
             headline,
             description,
             customer_name,
-            customer_thumbnail,
-            image_url,
             id,
         ];
         const result = await client.query(query, values);

@@ -13,8 +13,8 @@ const createBlogTable = async () => {
         author  VARCHAR(100),
         date     DATE,
         body_text   VARCHAR(255),
-       image_urls JSONB NOT NULL DEFAULT '[]'::JSONB,
        video_url    VARCHAR(255),
+        image_url  JSONB NOT NULL DEFAULT '[]'::JSONB,
         type    VARCHAR(255),
         created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP

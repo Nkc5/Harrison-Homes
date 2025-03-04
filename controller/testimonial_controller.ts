@@ -138,8 +138,6 @@ export const updateTestimonial = async (
     headline,
     description,
     customer_name,
-    customer_thumbnail,
-    image_url,
   } = req.body;
 
   const client = await pool.connect();
@@ -150,10 +148,8 @@ export const updateTestimonial = async (
       SET headline = COALESCE($1, headline),  -- Use COALESCE for each field
           description = COALESCE($2, description),
           customer_name = COALESCE($3, customer_name),
-          customer_thumbnail = COALESCE($4, customer_thumbnail),
-          image_url = COALESCE($5, image_url),
           updated_at = CURRENT_TIMESTAMP
-      WHERE testimonial_id = $6
+      WHERE testimonial_id = $4
       RETURNING *;
     `;
 
@@ -161,8 +157,6 @@ export const updateTestimonial = async (
       headline,
       description,
       customer_name,
-      customer_thumbnail,
-      image_url,
       id,
     ];
     const result = await client.query(query, values);
