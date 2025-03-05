@@ -2,13 +2,13 @@ import pool from "../config/db.js";
 export const createUserSubmission = async (req, res, next) => {
     const client = await pool.connect();
     try {
-        const { name, email, mobile, message } = req.body;
+        const { first_name, last_name, email, mobile, message } = req.body;
         const query = `
-        INSERT INTO user_submissions(name, email, mobile, message)
-        VALUES ($1, $2, $3, $4)
+        INSERT INTO user_submissions(first_name, last_name, email, mobile, message)
+        VALUES ($1, $2, $3, $4, $5)
          RETURNING *;
         `;
-        const { rows } = await client.query(query, [name, email, mobile, message]);
+        const { rows } = await client.query(query, [first_name, last_name, email, mobile, message]);
         console.log(rows);
         res.status(201).json({
             error: false,

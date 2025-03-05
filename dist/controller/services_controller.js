@@ -18,7 +18,12 @@ export const createService = async (req, res, next) => {
         VALUES ($1, $2, $3, $4::jsonb)
         RETURNING *;
         `;
-        const { rows } = await client.query(query, [name, short_description, long_description, JSON.stringify(imageUrls)]);
+        const { rows } = await client.query(query, [
+            name,
+            short_description,
+            long_description,
+            JSON.stringify(imageUrls),
+        ]);
         res.status(201).json({
             error: false,
             message: "success",
@@ -88,8 +93,12 @@ export const updateService = async (req, res, next) => {
         if (!id) {
             throw new NotFoundError("id is mandatory");
         }
+        const files = Array.isArray(req.files)
+            ? req.files
+            : Object.values(req.files || {}).flat();
+        const imageUrls = [];
         const { name, short_description, long_description } = req.body;
-        if (!name && !short_description && !long_description) {
+        if (!name && !short_description && !long_description && files.length < 0) {
             throw new BadRequestError("At least one field must be provided for update");
         }
         await client.query("BEGIN");
@@ -97,18 +106,31 @@ export const updateService = async (req, res, next) => {
         if (ifExist.rows.length === 0) {
             throw new NotFoundError("service not found");
         }
+        if (files.length > 0) {
+            for (const file of files) {
+                const url = await uploadToS3("blogs", file);
+                imageUrls.push(url);
+            }
+        }
         const query = `
     UPDATE services
     SET
       name = COALESCE($1, name),
       short_description = COALESCE($2, short_description),
       long_description = COALESCE($3, long_description),
+      image_urls = COALESCE($4::jsonb, image_urls),
        updated_at = CURRENT_TIMESTAMP
-      WHERE service_id = $4
+      WHERE service_id = $5
       RETURNING *;
     `;
+        const { rows } = await client.query(query, [
+            name,
+            short_description,
+            long_description,
+            JSON.stringify(imageUrls),
+            id,
+        ]);
         await client.query("COMMIT");
-        const { rows } = await client.query(query, [name, short_description, long_description, id]);
         res.status(200).json({
             error: false,
             message: "success",

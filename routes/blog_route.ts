@@ -14,7 +14,7 @@ const upload = multer({storage});
 router.post('/blog',upload.array('files'),checkAuth, createBlog);
 router.get('/blogs',checkAuth, getAllBlogs);
 router.get('/blog/:id',checkAuth, getBlogByID);
-router.put('/blog/:id',checkAuth, updateBlog);
+router.put('/blog/:id',checkAuth, upload.array('files'), updateBlog);
 router.delete('/blog/:id',checkAuth, deleteBlog);
 router.post('/blog-type',checkAuth, createBlogType);
 router.get('/blog-type',checkAuth, getAllBlogsType);

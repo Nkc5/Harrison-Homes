@@ -6,10 +6,10 @@ export const createLatestProject = async (req, res, next) => {
         const { name, video_url } = req.body;
         const query = `
         INSERT INTO latest_projects(name, video_url)
-        VALUES ($1, $2)
+        VALUES ($1, $2::jsonb)
         RETURNING *;
         `;
-        const { rows } = await client.query(query, [name, video_url]);
+        const { rows } = await client.query(query, [name, JSON.stringify(video_url)]);
         res.status(201).json({
             error: false,
             message: "success",
@@ -49,7 +49,7 @@ export const getLatestProjectByID = async (req, res, next) => {
     try {
         const { id } = req.params;
         if (!id) {
-            throw new NotFoundError("blog_id not found");
+            throw new NotFoundError("latest project id not found");
         }
         const query = `
       SELECT * FROM latest_projects
@@ -92,13 +92,13 @@ export const updateLatestProject = async (req, res, next) => {
     UPDATE latest_projects
     SET
       name = COALESCE($1, name),
-      video_url = COALESCE($2, video_url)
+      video_url = COALESCE($2::jsonb, video_url)
        updated_at = CURRENT_TIMESTAMP
       WHERE latest_project_id = $3
       RETURNING *;
     `;
         await client.query("COMMIT");
-        const { rows } = await client.query(query, [name, video_url]);
+        const { rows } = await client.query(query, [name, JSON.stringify(video_url)]);
         res.status(200).json({
             error: false,
             message: "success",

@@ -10,9 +10,10 @@ const createUserSubmissionTable = async () => {
         const query = `
         CREATE TABLE IF NOT EXISTS user_submissions(
         id SERIAL PRIMARY KEY,
-        name VARCHAR(100) NOT NULL,
-        email VARCHAR(100) UNIQUE NOT NULL,
-        mobile BIGINT  NOT NULL,
+        first_name VARCHAR(100),
+        last_name VARCHAR(100),
+        email VARCHAR(100) ,
+        mobile BIGINT ,
         message VARCHAR(255),
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP

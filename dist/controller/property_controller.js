@@ -1,5 +1,5 @@
 import pool from "../config/db.js";
-import { NotFoundError, BadRequestError } from "../utils/customError.js";
+import { NotFoundError } from "../utils/customError.js";
 import { uploadToS3 } from "../config/multer.js";
 export async function createProperty(req, res, next) {
     const client = await pool.connect();
@@ -191,13 +191,37 @@ export const updateProperty = async (req, res, next) => {
         if (!id) {
             throw new NotFoundError("Property ID is required");
         }
-        if (!name && !description && !address && !amenities) {
-            throw new BadRequestError("At least one field must be provided for update");
-        }
         await client.query("BEGIN");
         const propertyCheck = await client.query(`SELECT * FROM properties WHERE property_id = $1`, [id]);
         if (propertyCheck.rows.length === 0) {
             throw new NotFoundError("Property not found");
+        }
+        const files = Array.isArray(req.files)
+            ? req.files
+            : Object.values(req.files || {}).flat();
+        let images = null;
+        if (files.length > 0) {
+            const imageUrls = [];
+            for (const file of files) {
+                const url = await uploadToS3("property", file);
+                imageUrls.push(url);
+            }
+            // ✅ Fetch existing images correctly
+            const existingImagesResult = await client.query(`SELECT image_url FROM images WHERE property_id = $1`, [id]);
+            let existingImages = [];
+            if (existingImagesResult.rows.length > 0 &&
+                existingImagesResult.rows[0].image_url) {
+                existingImages = Array.isArray(existingImagesResult.rows[0].image_url)
+                    ? existingImagesResult.rows[0].image_url.flat()
+                    : [];
+            }
+            // ✅ Merge images properly
+            const updatedImages = [...existingImages, ...imageUrls];
+            // ✅ Update the database (Ensure image_url is JSONB)
+            images = await client.query(`UPDATE images 
+       SET image_url = $1::jsonb, updated_at = CURRENT_TIMESTAMP 
+       WHERE property_id = $2
+       RETURNING *;`, [JSON.stringify(updatedImages), id]);
         }
         let propertyResponse;
         if (name) {
@@ -235,7 +259,7 @@ export const updateProperty = async (req, res, next) => {
         res.status(200).json({
             error: false,
             message: "Property updated successfully",
-            data: { ...detailsUpdateResult?.rows[0], ...propertyResponse?.rows[0] },
+            data: { ...detailsUpdateResult?.rows[0], ...propertyResponse?.rows[0], ...(images?.rows?.[0] ?? {}), },
         });
     }
     catch (error) {
@@ -273,6 +297,47 @@ export const deleteProperty = async (req, res, next) => {
         });
     }
     catch (error) {
+        next(error);
+    }
+    finally {
+        client.release();
+    }
+};
+export const deleteImage = async (req, res, next) => {
+    const client = await pool.connect();
+    try {
+        const { property_id, image_url } = req.body;
+        await client.query("BEGIN");
+        // Step 1: Check if project exists
+        const checkProject = await client.query(`SELECT image_url FROM images WHERE property_id = $1`, [property_id]);
+        if (checkProject.rows.length === 0) {
+            throw new NotFoundError("Property not found");
+        }
+        let existingImages = checkProject.rows[0].image_url;
+        // Step 2: Ensure the image exists
+        if (!existingImages.includes(image_url)) {
+            throw new NotFoundError("Image not found in property");
+        }
+        // Step 3: Remove the image from the JSONB array
+        const updatedImages = existingImages.filter(img => img !== image_url);
+        // Step 4: Update the database
+        const updateQuery = `
+      UPDATE images
+      SET image_url = $1::jsonb
+      WHERE property_id = $2
+      RETURNING *;
+    `;
+        const result = await client.query(updateQuery, [JSON.stringify(updatedImages), property_id]);
+        await client.query("COMMIT");
+        res.status(200).json({
+            error: false,
+            message: "Image deleted successfully from property",
+            updatedRow: result.rows[0],
+        });
+    }
+    catch (error) {
+        await client.query("ROLLBACK");
+        console.error("Error deleting image:", error);
         next(error);
     }
     finally {

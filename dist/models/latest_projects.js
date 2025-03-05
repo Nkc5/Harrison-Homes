@@ -9,7 +9,7 @@ const createLatestProjectTable = async () => {
         id SERIAL PRIMARY KEY,
         latest_project_id  UUID DEFAULT uuid_generate_v4(),
         name          VARCHAR(255),
-        video_url         VARCHAR(500),
+        video_url       JSONB NOT NULL DEFAULT '[]'::JSONB,
         created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )

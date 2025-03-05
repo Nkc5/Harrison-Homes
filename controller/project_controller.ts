@@ -20,7 +20,7 @@ export async function createProjects(
       amenities,
       google_map,
       youtube_url,
-      status
+      status,
     } = req.body;
 
     const projectQuery = `
@@ -33,7 +33,6 @@ export async function createProjects(
     console.log(rows);
 
     const project_id = rows[0].project_id;
-
 
     const detailsQuery = `
      INSERT INTO details (project_id, short_description, long_description, address, overview, amenities, google_map, status)
@@ -48,15 +47,15 @@ export async function createProjects(
       JSON.stringify(overview),
       amenities,
       google_map,
-      status
+      status,
     ]);
 
-    const files = Array.isArray(req.files) 
-  ? req.files 
-  : Object.values(req.files || {}).flat();
+    const files = Array.isArray(req.files)
+      ? req.files
+      : Object.values(req.files || {}).flat();
 
-    const imageUrls: string[] = []; 
-    for (const file of files) { 
+    const imageUrls: string[] = [];
+    for (const file of files) {
       const url = await uploadToS3("projects", file);
       imageUrls.push(url);
     }
@@ -66,23 +65,33 @@ export async function createProjects(
     VALUES ($1, $2::jsonb)
     RETURNING *;
   `;
-  const imageResult = await client.query(imagesQuery, [project_id, JSON.stringify(imageUrls)]);
-  console.log("Image inserted:", imageResult.rows[0]);
+    const imageResult = await client.query(imagesQuery, [
+      project_id,
+      JSON.stringify(imageUrls),
+    ]);
+    console.log("Image inserted:", imageResult.rows[0]);
 
     console.log("details", detail.rows[0]);
 
-    let video : {rows : any []};
-    if(youtube_url){
-       video = await client.query(`INSERT INTO videos(project_id, youtube_url) VALUES ($1, $2) RETURNING *`, [project_id, youtube_url]);
-    }else{
-      video = {rows : []}
+    let video: { rows: any[] };
+    if (youtube_url) {
+      video = await client.query(
+        `INSERT INTO videos(project_id, youtube_url) VALUES ($1, $2) RETURNING *`,
+        [project_id, youtube_url]
+      );
+    } else {
+      video = { rows: [] };
     }
-
 
     res.status(201).json({
       error: false,
       message: "success",
-      data: { ...rows[0], ...detail.rows[0],  images: imageUrls, videos : video.rows[0]},
+      data: {
+        ...rows[0],
+        ...detail.rows[0],
+        images: imageUrls,
+        videos: video.rows[0],
+      },
     });
   } catch (error) {
     next(error);
@@ -107,10 +116,10 @@ export const getAllProjects = async (
         p.updated_at AS project_updated_at,
         d.details_id,
         d.short_description,
-        d.description,
+        d.long_description,
         d.address,
         d.amenities,
-        d.details,
+        d.overview,
         d.status,
         d.created_at AS details_created_at,
         d.updated_at AS details_updated_at,
@@ -126,8 +135,8 @@ export const getAllProjects = async (
         videos v ON p.project_id = v.project_id
      GROUP BY  
         p.project_id, p.name, p.created_at, p.updated_at, 
-        d.details_id, d.short_description, d.description, 
-        d.address, d.amenities, d.details, d.status, 
+        d.details_id, d.short_description, d.long_description, 
+        d.address, d.amenities, d.overview, d.status, 
         d.created_at, d.updated_at;
     `;
 
@@ -136,10 +145,10 @@ export const getAllProjects = async (
     res.status(200).json({
       error: false,
       message: "success",
-      data: project.rows.map(row => ({
+      data: project.rows.map((row) => ({
         ...row,
-        image_urls: row.image_urls || [] 
-      }))
+        image_urls: row.image_urls || [],
+      })),
     });
   } catch (error) {
     next(error);
@@ -204,10 +213,10 @@ export const getProjectByID = async (
     res.status(200).json({
       error: false,
       message: "success",
-      data: { 
+      data: {
         ...rows[0],
-        image_urls: rows[0].image_urls || [] 
-      }
+        image_urls: rows[0].image_urls || [],
+      },
     });
   } catch (error) {
     next(error);
@@ -241,31 +250,65 @@ export const updateProject = async (
       throw new NotFoundError("Project ID is required");
     }
 
-    // Validate that at least one field is provided for update
-    if (
-      !name &&
-      !description &&
-      !address &&
-      !details &&
-      !amenities &&
-      !short_description
-    ) {
-      throw new BadRequestError(
-        "At least one field must be provided for update"
-      );
-    }
+    const files = Array.isArray(req.files)
+      ? req.files
+      : Object.values(req.files || {}).flat();
 
     await client.query("BEGIN");
 
-    // Check if the project exists
+    // ✅ Check if project exists
     const projectCheck = await client.query(
-      `SELECT * FROM projects WHERE project_id = $1`,
+      `SELECT 1 FROM projects WHERE project_id = $1`,
       [id]
     );
 
     if (projectCheck.rows.length === 0) {
       throw new NotFoundError("Project not found");
     }
+
+
+    let images = null;
+
+
+    if(files.length > 0){
+
+    const imageUrls: string[] = [];
+    for (const file of files) {
+      const url = await uploadToS3("projects", file);
+      imageUrls.push(url);
+    }
+
+    // ✅ Fetch existing images correctly
+    const existingImagesResult = await client.query(
+      `SELECT image_url FROM images WHERE project_id = $1`,
+      [id]
+    );
+
+    let existingImages: string[] = [];
+    if (
+      existingImagesResult.rows.length > 0 &&
+      existingImagesResult.rows[0].image_url
+    ) {
+      existingImages = Array.isArray(existingImagesResult.rows[0].image_url)
+        ? existingImagesResult.rows[0].image_url.flat()
+        : [];
+    }
+
+    // ✅ Merge images properly
+    const updatedImages = [...existingImages, ...imageUrls];
+
+    // ✅ Update the database (Ensure image_url is JSONB)
+     images = await client.query(
+      `UPDATE images 
+       SET image_url = $1::jsonb, updated_at = CURRENT_TIMESTAMP 
+       WHERE project_id = $2
+       RETURNING *;`,
+      [JSON.stringify(updatedImages), id]
+    );
+
+  }
+
+
 
     // Update projects table (if name is provided)
     let projectResponse;
@@ -318,7 +361,11 @@ export const updateProject = async (
     res.status(200).json({
       error: false,
       message: "Project updated successfully",
-      data: { ...detailsUpdateResult?.rows[0], ...projectResponse?.rows[0] }, // You can include updated data here if needed
+      data: {
+        ...detailsUpdateResult?.rows[0],
+        ...projectResponse?.rows[0],
+        ...(images?.rows?.[0] ?? {}),
+      }, // You can include updated data here if needed
     });
   } catch (error) {
     await client.query("ROLLBACK");
@@ -367,6 +414,67 @@ export const deleteProject = async (
       message: "Project and associated details deleted successfully",
     });
   } catch (error) {
+    next(error);
+  } finally {
+    client.release();
+  }
+};
+
+export const deleteImage = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+) => {
+  const client = await pool.connect();
+
+  try {
+    const { project_id, image_url } = req.body;
+
+    await client.query("BEGIN");
+
+    // Step 1: Check if project exists
+    const checkProject = await client.query(
+      `SELECT image_url FROM images WHERE project_id = $1`,
+      [project_id]
+    );
+
+    if (checkProject.rows.length === 0) {
+      throw new NotFoundError("Project not found");
+    }
+
+    let existingImages: string[] = checkProject.rows[0].image_url;
+
+    // Step 2: Ensure the image exists
+    if (!existingImages.includes(image_url)) {
+      throw new NotFoundError("Image not found in project");
+    }
+
+    // Step 3: Remove the image from the JSONB array
+    const updatedImages = existingImages.filter((img) => img !== image_url);
+
+    // Step 4: Update the database
+    const updateQuery = `
+      UPDATE images
+      SET image_url = $1::jsonb
+      WHERE project_id = $2
+      RETURNING *;
+    `;
+
+    const result = await client.query(updateQuery, [
+      JSON.stringify(updatedImages),
+      project_id,
+    ]);
+
+    await client.query("COMMIT");
+
+    res.status(200).json({
+      error: false,
+      message: "Image deleted successfully from project",
+      updatedRow: result.rows[0],
+    });
+  } catch (error) {
+    await client.query("ROLLBACK");
+    console.error("Error deleting image:", error);
     next(error);
   } finally {
     client.release();

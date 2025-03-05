@@ -180,19 +180,6 @@ export const updateBlog = async (
     const { headline, sub_headline, author, date, body_text, type } =
       req.body;
 
-    if (
-      !headline &&
-      !sub_headline &&
-      !author &&
-      !date &&
-      !body_text &&
-      !type 
-    ) {
-      throw new BadRequestError(
-        "At least one field must be provided for update"
-      );
-    }
-
     await client.query("BEGIN");
 
     const ifExist = await client.query(
@@ -204,6 +191,45 @@ export const updateBlog = async (
       throw new NotFoundError("Blog not found");
     }
 
+
+    const files = Array.isArray(req.files)
+    ? req.files
+    : Object.values(req.files || {}).flat();
+
+
+    
+    let updatedImages ;
+
+  if(files.length > 0){
+
+  const imageUrls: string[] = [];
+  for (const file of files) {
+    const url = await uploadToS3("blogs", file);
+    imageUrls.push(url);
+  }
+
+  // ✅ Fetch existing images correctly
+  const existingImagesResult = await client.query(
+    `SELECT image_url FROM blogs WHERE blog_id = $1`,
+    [id]
+  );
+
+  let existingImages: string[] = [];
+  if (
+    existingImagesResult.rows.length > 0 &&
+    existingImagesResult.rows[0].image_url
+  ) {
+    existingImages = Array.isArray(existingImagesResult.rows[0].image_url)
+      ? existingImagesResult.rows[0].image_url.flat()
+      : [];
+  }
+
+  // ✅ Merge images properly
+   updatedImages = [...existingImages, ...imageUrls];
+
+}
+
+
     const query = `
     UPDATE blogs
     SET
@@ -213,8 +239,9 @@ export const updateBlog = async (
       date = COALESCE($4, date),
       body_text= COALESCE($5, body_text),
       type= COALESCE($6, type),
+      image_url= COALESCE($7::jsonb, image_url),
       updated_at = CURRENT_TIMESTAMP
-      WHERE blog_id = $7
+      WHERE blog_id = $8
       RETURNING *;
     `;
 
@@ -227,6 +254,7 @@ export const updateBlog = async (
       date,
       body_text,
       type,
+      JSON.stringify(updatedImages),
       id,
     ]);
 

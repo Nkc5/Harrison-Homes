@@ -11,26 +11,30 @@ export const createService = async (
   const client = await pool.connect();
 
   try {
-    const {name, short_description, long_description} = req.body;
+    const { name, short_description, long_description } = req.body;
 
     const files = Array.isArray(req.files)
-    ? req.files
-    : Object.values(req.files || {}).flat();
+      ? req.files
+      : Object.values(req.files || {}).flat();
 
-  const imageUrls: string[] = [];
+    const imageUrls: string[] = [];
 
-  for (const file of files) {
-    const url = await uploadToS3("blogs", file);
-    imageUrls.push(url);
-  }
-
+    for (const file of files) {
+      const url = await uploadToS3("blogs", file);
+      imageUrls.push(url);
+    }
 
     const query = `
         INSERT INTO services(name, short_description, long_description, image_urls)
         VALUES ($1, $2, $3, $4::jsonb)
         RETURNING *;
         `;
-    const { rows } = await client.query(query, [name, short_description, long_description, JSON.stringify(imageUrls)]);
+    const { rows } = await client.query(query, [
+      name,
+      short_description,
+      long_description,
+      JSON.stringify(imageUrls),
+    ]);
 
     res.status(201).json({
       error: false,
@@ -122,9 +126,15 @@ export const updateService = async (
       throw new NotFoundError("id is mandatory");
     }
 
-    const {name, short_description, long_description} = req.body;
+    const files = Array.isArray(req.files)
+      ? req.files
+      : Object.values(req.files || {}).flat();
 
-    if ( !name && !short_description && !long_description) {
+    const imageUrls: string[] = [];
+
+    const { name, short_description, long_description } = req.body;
+
+    if (!name && !short_description && !long_description && files.length < 0) {
       throw new BadRequestError(
         "At least one field must be provided for update"
       );
@@ -141,20 +151,34 @@ export const updateService = async (
       throw new NotFoundError("service not found");
     }
 
+    if (files.length > 0) {
+      for (const file of files) {
+        const url = await uploadToS3("blogs", file);
+        imageUrls.push(url);
+      }
+    }
+
     const query = `
     UPDATE services
     SET
       name = COALESCE($1, name),
       short_description = COALESCE($2, short_description),
       long_description = COALESCE($3, long_description),
+      image_urls = COALESCE($4::jsonb, image_urls),
        updated_at = CURRENT_TIMESTAMP
-      WHERE service_id = $4
+      WHERE service_id = $5
       RETURNING *;
     `;
 
-    await client.query("COMMIT");
+    const { rows } = await client.query(query, [
+      name,
+      short_description,
+      long_description,
+      JSON.stringify(imageUrls),
+      id,
+    ]);
 
-    const { rows } = await client.query(query, [name, short_description, long_description, id]);
+    await client.query("COMMIT");
 
     res.status(200).json({
       error: false,

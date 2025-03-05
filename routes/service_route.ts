@@ -10,7 +10,7 @@ const router = Router();
 router.post('/service',upload.array('files'),checkAuth, createService);
 router.get('/service',checkAuth, getAllServices);
 router.get('/service/:id',checkAuth, getServiceByID);
-router.put('/service/:id',checkAuth, updateService);
+router.put('/service/:id',checkAuth,upload.array('files'), updateService);
 router.delete('/service/:id',checkAuth, deleteService);
 
 

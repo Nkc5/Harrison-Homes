@@ -124,6 +124,7 @@ export const getTestimonialByID = async (
   }
 };
 
+
 export const updateTestimonial = async (
   req: Request,
   res: Response,
@@ -134,35 +135,76 @@ export const updateTestimonial = async (
 
   const client = await pool.connect();
 
+  interface UploadedFiles {
+    [fieldname: string]: Express.Multer.File[];
+  }
+
+  const files = req.files as UploadedFiles;
+
+  const customerImage = files?.["customer_image"]?.[0] || null;
+  const propertyImages = files?.["property_image"] || [];
+
+  let customerImageUrl = null;
+  if (customerImage) {
+    customerImageUrl = await uploadToS3("testimonials", customerImage);
+  }
+
+  let propertyImageUrls: string[] | null = null;
+  if (propertyImages.length > 0) {
+    propertyImageUrls = [];
+    for (const propertyImage of propertyImages) {
+      const url = await uploadToS3("testimonials", propertyImage);
+      propertyImageUrls.push(url);
+    }
+  }
+
   try {
+    await client.query("BEGIN"); // Start transaction
+
     const query = `
       UPDATE testimonials
-      SET headline = COALESCE($1, headline),  -- Use COALESCE for each field
+      SET 
+          headline = COALESCE($1, headline),  
           description = COALESCE($2, description),
           customer_name = COALESCE($3, customer_name),
+          customer_thumbnail = COALESCE($4, customer_thumbnail),
+          image_urls = COALESCE($5::jsonb, image_urls),
           updated_at = CURRENT_TIMESTAMP
-      WHERE testimonial_id = $4
+      WHERE testimonial_id = $6
       RETURNING *;
     `;
 
-    const values = [headline, description, customer_name, id];
+    const values = [
+      headline || null, 
+      description || null, 
+      customer_name || null, 
+      customerImageUrl || null,
+      propertyImageUrls ? JSON.stringify(propertyImageUrls) : null, 
+      id
+    ];
+
     const result = await client.query(query, values);
 
     if (result.rowCount === 0) {
       throw new NotFoundError("Testimonial not found");
     }
 
+    await client.query("COMMIT"); // Commit transaction
+
     res.status(200).json({
       message: "Testimonial updated successfully",
       testimonial: result.rows[0],
     });
   } catch (error) {
+    await client.query("ROLLBACK"); // Rollback on error
     console.error(error);
     next(error);
   } finally {
     client.release();
   }
 };
+
+
 
 export const deleteTestimonial = async (
   req: Request,
