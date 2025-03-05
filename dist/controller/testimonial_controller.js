@@ -19,9 +19,6 @@ export async function createTestimonial(req, res, next) {
             const url = await uploadToS3("testimonials", propertyImage);
             propertyImageUrls.push(url);
         }
-        console.log("customer Image URLs:", customerImageUrl);
-        console.log("Property Image URLs:", propertyImageUrls);
-        console.log("Stringified JSON:", JSON.stringify(propertyImageUrls));
         const query = `
      INSERT INTO testimonials (headline, customer_name, description, customer_thumbnail, image_urls)
   VALUES ($1, $2, $3, $4, $5::jsonb) 
@@ -31,7 +28,7 @@ export async function createTestimonial(req, res, next) {
             headline,
             customer_name,
             description,
-            JSON.stringify(customerImageUrl),
+            customerImageUrl,
             JSON.stringify(propertyImageUrls),
         ]);
         console.log("details", detail.rows[0]);
@@ -98,7 +95,7 @@ export const getTestimonialByID = async (req, res, next) => {
 };
 export const updateTestimonial = async (req, res, next) => {
     const { id } = req.params;
-    const { headline, description, customer_name, } = req.body;
+    const { headline, description, customer_name } = req.body;
     const client = await pool.connect();
     try {
         const query = `
@@ -110,12 +107,7 @@ export const updateTestimonial = async (req, res, next) => {
       WHERE testimonial_id = $4
       RETURNING *;
     `;
-        const values = [
-            headline,
-            description,
-            customer_name,
-            id,
-        ];
+        const values = [headline, description, customer_name, id];
         const result = await client.query(query, values);
         if (result.rowCount === 0) {
             throw new NotFoundError("Testimonial not found");

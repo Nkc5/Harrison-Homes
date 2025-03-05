@@ -35,10 +35,6 @@ export async function createTestimonial(
       propertyImageUrls.push(url);
     }
 
-    console.log("customer Image URLs:", customerImageUrl);
-    console.log("Property Image URLs:", propertyImageUrls);
-console.log("Stringified JSON:", JSON.stringify(propertyImageUrls));
-
     const query = `
      INSERT INTO testimonials (headline, customer_name, description, customer_thumbnail, image_urls)
   VALUES ($1, $2, $3, $4, $5::jsonb) 
@@ -48,7 +44,7 @@ console.log("Stringified JSON:", JSON.stringify(propertyImageUrls));
       headline,
       customer_name,
       description,
-      JSON.stringify(customerImageUrl),
+      customerImageUrl,
       JSON.stringify(propertyImageUrls),
     ]);
 
@@ -134,11 +130,7 @@ export const updateTestimonial = async (
   next: NextFunction
 ) => {
   const { id } = req.params;
-  const {
-    headline,
-    description,
-    customer_name,
-  } = req.body;
+  const { headline, description, customer_name } = req.body;
 
   const client = await pool.connect();
 
@@ -153,12 +145,7 @@ export const updateTestimonial = async (
       RETURNING *;
     `;
 
-    const values = [
-      headline,
-      description,
-      customer_name,
-      id,
-    ];
+    const values = [headline, description, customer_name, id];
     const result = await client.query(query, values);
 
     if (result.rowCount === 0) {

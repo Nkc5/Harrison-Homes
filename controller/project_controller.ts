@@ -37,7 +37,7 @@ export async function createProjects(
 
     const detailsQuery = `
      INSERT INTO details (project_id, short_description, long_description, address, overview, amenities, google_map, status)
-  VALUES ($1, $2, $3, $4, $5, $6, $7, $8) 
+  VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8) 
   RETURNING *;
     `;
     const detail = await client.query(detailsQuery, [
@@ -45,7 +45,7 @@ export async function createProjects(
       short_description,
       long_description,
       address,
-      overview,
+      JSON.stringify(overview),
       amenities,
       google_map,
       status

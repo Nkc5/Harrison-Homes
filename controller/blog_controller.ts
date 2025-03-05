@@ -18,7 +18,6 @@ export const createBlog = async (
       date,
       body_text,
       type,
-      video_url,
       blog_id,
     } = req.body;
 
@@ -35,11 +34,13 @@ export const createBlog = async (
       }
 
       const queryImage = `
-      INSERT INTO blogs(image_url)
-      VALUES ($1::jsonb)
+       UPDATE blogs
+      SET
+      image_url= COALESCE($1, image_url)
+      WHERE blog_id = $2
       RETURNING *;
       `;
-      const image = await client.query(queryImage, [JSON.stringify(imageUrls)]);
+      const image = await client.query(queryImage, [JSON.stringify(imageUrls), blog_id]);
 
       res.status(201).json({
         error: false,
@@ -48,36 +49,47 @@ export const createBlog = async (
       });
     }
 
-    const query = `
-        UPDATE blogs
-    SET
-      headline = COALESCE($1, headline),
-      sub_headline = COALESCE($2, sub_headline),
-      author = COALESCE($3, author),
-      date = COALESCE($4, date),
-      body_text= COALESCE($5, body_text),
-      type= COALESCE($6, type),
-      video_url= COALESCE($7, video_url),
+    if(headline || sub_headline || author || date || type){
+
+      const query = `
+      INSERT INTO blogs (headline, sub_headline, author, date, type)
+      VALUES ($1, $2, $3, $4, $5)
+       RETURNING *;
+      `
+
+      const {rows} = await client.query(query, [headline, sub_headline, author, date, type])
+
+       res.status(201).json({
+        error: false,
+        message: "success",
+        data: rows[0],
+      });
+
+    }
+
+    if(body_text){
+      
+      const query = `
+      UPDATE blogs
+      SET
+      body_text= COALESCE($1, body_text),
       updated_at = CURRENT_TIMESTAMP
-      WHERE blog_id = $8
+      WHERE blog_id = $2
       RETURNING *;
-        `;
-    const { rows } = await client.query(query, [
-      headline,
-      sub_headline,
-      author,
-      date,
+      `;
+      const { rows } = await client.query(query, [
       body_text,
-      type,
-      video_url,
       blog_id,
     ]);
-
+    
     res.status(201).json({
       error: false,
       message: "success",
       data: rows[0],
     });
+  }
+
+
   } catch (error) {
     console.log(error);
     next(error);
@@ -165,7 +177,7 @@ export const updateBlog = async (
       throw new NotFoundError("id is mandatory");
     }
 
-    const { headline, sub_headline, author, date, body_text, video_url, type } =
+    const { headline, sub_headline, author, date, body_text, type } =
       req.body;
 
     if (
@@ -174,8 +186,7 @@ export const updateBlog = async (
       !author &&
       !date &&
       !body_text &&
-      !type &&
-      !video_url
+      !type 
     ) {
       throw new BadRequestError(
         "At least one field must be provided for update"
@@ -201,10 +212,9 @@ export const updateBlog = async (
       author = COALESCE($3, author),
       date = COALESCE($4, date),
       body_text= COALESCE($5, body_text),
-      video_url= COALESCE($6, video_url),
-      type= COALESCE($7, type),
+      type= COALESCE($6, type),
       updated_at = CURRENT_TIMESTAMP
-      WHERE blog_id = $8
+      WHERE blog_id = $7
       RETURNING *;
     `;
 
@@ -216,7 +226,6 @@ export const updateBlog = async (
       author,
       date,
       body_text,
-      video_url,
       type,
       id,
     ]);

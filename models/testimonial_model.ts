@@ -14,7 +14,7 @@ const createTestimonialTable = async () => {
         customer_name       VARCHAR(100),
         headline       VARCHAR(100),
         description       VARCHAR(255),
-        customer_thumbnail  JSONB NOT NULL DEFAULT '[]'::JSONB,
+        customer_thumbnail  Text,
          image_urls JSONB NOT NULL DEFAULT '[]'::JSONB,
           created_at      TIMESTAMP  DEFAULT CURRENT_TIMESTAMP,
         updated_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP

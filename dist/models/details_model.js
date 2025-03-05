@@ -23,7 +23,7 @@ const createDetailsTable = async () => {
         long_description     TEXT,
         address         VARCHAR(255),
         amenities       TEXT,
-        overview           TEXT,
+        overview           JSONB NOT NULL DEFAULT '[]'::JSONB,
         google_map         TEXT,
         status          status_enum DEFAULT 'Completed',
           created_at      TIMESTAMP  DEFAULT CURRENT_TIMESTAMP,
