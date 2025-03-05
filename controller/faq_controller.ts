@@ -122,7 +122,7 @@ export const updateFAQ = async (
     await client.query("BEGIN");
 
     const ifExist = await client.query(
-      `SELECT * FROM blogs WHERE faq_id = $1`,
+      `SELECT * FROM faqs WHERE faq_id = $1`,
       [id]
     );
 

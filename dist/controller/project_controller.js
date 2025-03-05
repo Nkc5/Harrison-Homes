@@ -9,14 +9,14 @@ export async function createProjects(req, res, next) {
        INSERT INTO projects(name) 
         VALUES ($1) 
         RETURNING *;
-        `;
+    `;
         const { rows } = await client.query(projectQuery, [name]);
         console.log(rows);
         const project_id = rows[0].project_id;
         const detailsQuery = `
-     INSERT INTO details (project_id, short_description, long_description, address, overview, amenities, google_map, status)
-  VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8) 
-  RETURNING *;
+      INSERT INTO details (project_id, short_description, long_description, address, overview, amenities, google_map, status)
+      VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8) 
+      RETURNING *;
     `;
         const detail = await client.query(detailsQuery, [
             project_id,
@@ -28,25 +28,31 @@ export async function createProjects(req, res, next) {
             google_map,
             status,
         ]);
-        const files = Array.isArray(req.files)
-            ? req.files
-            : Object.values(req.files || {}).flat();
+        const uploadedFiles = req.files;
+        const files = uploadedFiles?.files || [];
         const imageUrls = [];
         for (const file of files) {
             const url = await uploadToS3("projects", file);
             imageUrls.push(url);
         }
+        // ✅ Extract floor image
+        let floorImageUrl = null;
+        if (uploadedFiles?.floor) {
+            const floorFile = uploadedFiles.floor[0];
+            floorImageUrl = await uploadToS3("projects/floor", floorFile);
+        }
+        // ✅ Insert images into the database
         const imagesQuery = `
-    INSERT INTO images (project_id, image_url)
-    VALUES ($1, $2::jsonb)
-    RETURNING *;
-  `;
+      INSERT INTO images (project_id, image_url, floor_image)
+      VALUES ($1, $2::jsonb, $3)
+      RETURNING *;
+    `;
         const imageResult = await client.query(imagesQuery, [
             project_id,
             JSON.stringify(imageUrls),
+            floorImageUrl,
         ]);
-        console.log("Image inserted:", imageResult.rows[0]);
-        console.log("details", detail.rows[0]);
+        console.log("Images inserted:", imageResult.rows[0]);
         let video;
         if (youtube_url) {
             video = await client.query(`INSERT INTO videos(project_id, youtube_url) VALUES ($1, $2) RETURNING *`, [project_id, youtube_url]);
@@ -61,6 +67,7 @@ export async function createProjects(req, res, next) {
                 ...rows[0],
                 ...detail.rows[0],
                 images: imageUrls,
+                floor_image: floorImageUrl, // ✅ Include floor image in response
                 videos: video.rows[0],
             },
         });
@@ -188,13 +195,12 @@ export const updateProject = async (req, res, next) => {
         const { id } = req.params;
         const { name, description, address, details, amenities, short_description, } = req.body;
         console.log("body", req.body);
-        // Validate project ID
         if (!id) {
             throw new NotFoundError("Project ID is required");
         }
-        const files = Array.isArray(req.files)
-            ? req.files
-            : Object.values(req.files || {}).flat();
+        const uploadedFiles = req.files;
+        const files = uploadedFiles?.files || [];
+        const floorFile = uploadedFiles?.floor?.[0]; // Get floor image if available
         await client.query("BEGIN");
         // ✅ Check if project exists
         const projectCheck = await client.query(`SELECT 1 FROM projects WHERE project_id = $1`, [id]);
@@ -221,11 +227,19 @@ export const updateProject = async (req, res, next) => {
             const updatedImages = [...existingImages, ...imageUrls];
             // ✅ Update the database (Ensure image_url is JSONB)
             images = await client.query(`UPDATE images 
-       SET image_url = $1::jsonb, updated_at = CURRENT_TIMESTAMP 
-       WHERE project_id = $2
-       RETURNING *;`, [JSON.stringify(updatedImages), id]);
+         SET image_url = $1::jsonb, updated_at = CURRENT_TIMESTAMP 
+         WHERE project_id = $2
+         RETURNING *;`, [JSON.stringify(updatedImages), id]);
         }
-        // Update projects table (if name is provided)
+        // ✅ Upload and update floor image if provided
+        let floorImageUrl = null;
+        if (floorFile) {
+            floorImageUrl = await uploadToS3("projects/floor", floorFile);
+            await client.query(`UPDATE images 
+         SET floor_image = $1, updated_at = CURRENT_TIMESTAMP 
+         WHERE project_id = $2`, [floorImageUrl, id]);
+        }
+        // ✅ Update projects table (if name is provided)
         let projectResponse;
         if (name) {
             projectResponse = await client.query(`UPDATE projects
@@ -233,7 +247,6 @@ export const updateProject = async (req, res, next) => {
          WHERE project_id = $2`, [name, id]);
         }
         let detailsUpdateResult;
-        // Update details table (if any detail fields are provided)
         if (description || address || details || amenities || short_description) {
             const updateDetailsQuery = `
         UPDATE details
@@ -266,7 +279,8 @@ export const updateProject = async (req, res, next) => {
                 ...detailsUpdateResult?.rows[0],
                 ...projectResponse?.rows[0],
                 ...(images?.rows?.[0] ?? {}),
-            }, // You can include updated data here if needed
+                floor_image: floorImageUrl, // Return floor image if updated
+            },
         });
     }
     catch (error) {

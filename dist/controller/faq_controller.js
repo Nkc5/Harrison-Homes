@@ -84,7 +84,7 @@ export const updateFAQ = async (req, res, next) => {
             throw new BadRequestError("At least one field must be provided for update");
         }
         await client.query("BEGIN");
-        const ifExist = await client.query(`SELECT * FROM blogs WHERE faq_id = $1`, [id]);
+        const ifExist = await client.query(`SELECT * FROM faqs WHERE faq_id = $1`, [id]);
         if (ifExist.rows.length === 0) {
             throw new NotFoundError("faq not found");
         }

@@ -3,6 +3,8 @@ import { Request, Response, NextFunction } from "express";
 import { NotFoundError, BadRequestError } from "../utils/customError.js";
 import { uploadToS3 } from "../config/multer.js";
 
+
+
 export const createLatestProject = async (
   req: Request,
   res: Response,
@@ -11,27 +13,45 @@ export const createLatestProject = async (
   const client = await pool.connect();
 
   try {
-    const {name, video_url} = req.body;
+    const { name, video_url } = req.body;
 
-    const query = `
+    if (!Array.isArray(video_url) || video_url.length === 0) {
+      throw new Error("Invalid video_url: Must be a non-empty array");
+    }
+
+    await client.query("BEGIN");
+
+    const insertedRecords = [];
+
+    for (const video of video_url) {
+      const query = `
         INSERT INTO latest_projects(name, video_url)
-        VALUES ($1, $2::jsonb)
+        VALUES ($1, $2)
         RETURNING *;
-        `;
-    const { rows } = await client.query(query, [name, JSON.stringify(video_url)]);
+      `;
+      const { rows } = await client.query(query, [name, video]);
+      insertedRecords.push(rows[0]);
+    }
+
+    await client.query("COMMIT");
 
     res.status(201).json({
       error: false,
-      message: "success",
-      data: rows[0],
+      message: "Success",
+      data: insertedRecords,
     });
   } catch (error) {
+    await client.query("ROLLBACK");
     console.log(error);
     next(error);
   } finally {
     client.release();
   }
 };
+
+
+
+
 
 export const getAllLatestProjects = async (
   req: Request,
@@ -133,7 +153,7 @@ export const updateLatestProject = async (
     UPDATE latest_projects
     SET
       name = COALESCE($1, name),
-      video_url = COALESCE($2::jsonb, video_url)
+      video_url = COALESCE($2,  video_url),
        updated_at = CURRENT_TIMESTAMP
       WHERE latest_project_id = $3
       RETURNING *;
@@ -141,7 +161,7 @@ export const updateLatestProject = async (
 
     await client.query("COMMIT");
 
-    const { rows } = await client.query(query, [name, JSON.stringify(video_url)]);
+    const { rows } = await client.query(query, [name, video_url, id]);
 
     res.status(200).json({
       error: false,
