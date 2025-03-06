@@ -21,7 +21,11 @@ export async function createProjects(
       google_map,
       youtube_url,
       status,
+      type
     } = req.body;
+
+
+    console.log("body", req.body);
 
     const projectQuery = `
        INSERT INTO projects(name) 
@@ -34,8 +38,8 @@ export async function createProjects(
     const project_id = rows[0].project_id;
 
     const detailsQuery = `
-      INSERT INTO details (project_id, short_description, long_description, address, overview, amenities, google_map, status)
-      VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8) 
+      INSERT INTO details (project_id, short_description, long_description, address, overview, amenities, google_map, status, type)
+      VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9) 
       RETURNING *;
     `;
     const detail = await client.query(detailsQuery, [
@@ -47,6 +51,7 @@ export async function createProjects(
       amenities,
       google_map,
       status,
+      type
     ]);
 
     const uploadedFiles = req.files as { [key: string]: Express.Multer.File[] } | undefined;
@@ -246,14 +251,18 @@ export const updateProject = async (
     const { id } = req.params;
     const {
       name,
-      description,
-      address,
-      details,
-      amenities,
       short_description,
+      long_description,
+      address,
+      overview,
+      amenities,
+      google_map,
+      youtube_url,
+      status,
+      type
     } = req.body;
 
-    console.log("body", req.body);
+    console.log("Request Body:", req.body);
 
     if (!id) {
       throw new NotFoundError("Project ID is required");
@@ -328,39 +337,45 @@ export const updateProject = async (
     }
 
     // ✅ Update projects table (if name is provided)
-    let projectResponse;
-
+    let projectResponse = null;
     if (name) {
       projectResponse = await client.query(
         `UPDATE projects
          SET name = $1, updated_at = CURRENT_TIMESTAMP
-         WHERE project_id = $2`,
+         WHERE project_id = $2
+         RETURNING *;`,
         [name, id]
       );
     }
 
-    let detailsUpdateResult;
-
-    if (description || address || details || amenities || short_description) {
+    // ✅ Update `details` table correctly
+    let detailsUpdateResult = null;
+    if (short_description || long_description || address || overview || amenities || google_map || status || type) {
       const updateDetailsQuery = `
         UPDATE details
         SET
-          description = COALESCE($1, description),
-          address = COALESCE($2, address),
-          details = COALESCE($3, details),
-          amenities = COALESCE($4, amenities),
-          short_description = COALESCE($5, short_description),
+          short_description = COALESCE($1, short_description),
+          long_description = COALESCE($2, long_description),
+          address = COALESCE($3, address),
+          overview = COALESCE($4::jsonb, overview),
+          amenities = COALESCE($5, amenities),
+          google_map = COALESCE($6, google_map),
+          status = COALESCE($7, status),
+          type = COALESCE($8, type),
           updated_at = CURRENT_TIMESTAMP
-        WHERE project_id = $6
+        WHERE project_id = $9
         RETURNING *;
       `;
 
       const updateDetailsValues = [
-        description,
-        address,
-        details,
-        amenities,
         short_description,
+        long_description,
+        address,
+        JSON.stringify(overview),
+        amenities,
+        google_map,
+        status,
+        type,
         id,
       ];
 
@@ -370,6 +385,34 @@ export const updateProject = async (
       );
 
       console.log("Updated Details:", detailsUpdateResult.rows);
+    }
+
+    // ✅ Update videos table (if `youtube_url` is provided)
+    let videoUpdateResult = null;
+    if (youtube_url) {
+      const videoCheck = await client.query(
+        `SELECT 1 FROM videos WHERE project_id = $1`,
+        [id]
+      );
+
+      if (videoCheck.rows.length > 0) {
+        // ✅ If video exists, update it
+        videoUpdateResult = await client.query(
+          `UPDATE videos 
+           SET youtube_url = $1, updated_at = CURRENT_TIMESTAMP
+           WHERE project_id = $2
+           RETURNING *;`,
+          [youtube_url, id]
+        );
+      } else {
+        // ✅ If video does not exist, insert a new one
+        videoUpdateResult = await client.query(
+          `INSERT INTO videos (project_id, youtube_url) 
+           VALUES ($1, $2) 
+           RETURNING *;`,
+          [id, youtube_url]
+        );
+      }
     }
 
     await client.query("COMMIT");
@@ -382,6 +425,7 @@ export const updateProject = async (
         ...projectResponse?.rows[0],
         ...(images?.rows?.[0] ?? {}),
         floor_image: floorImageUrl, // Return floor image if updated
+        videos: videoUpdateResult?.rows[0] ?? {},
       },
     });
   } catch (error) {
@@ -392,7 +436,6 @@ export const updateProject = async (
     client.release();
   }
 };
-
 
 
 

@@ -12,7 +12,7 @@ const createBlogTable = async () => {
         sub_headline  VARCHAR(255),
         author  VARCHAR(100),
         date     DATE,
-        body_text   VARCHAR(255),
+        body_text   Text,
         image_url  JSONB NOT NULL DEFAULT '[]'::JSONB,
         type    VARCHAR(255),
         created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,

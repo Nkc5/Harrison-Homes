@@ -4,7 +4,7 @@ import { uploadToS3 } from "../config/multer.js";
 export async function createProperty(req, res, next) {
     const client = await pool.connect();
     try {
-        const { name, short_description, long_description, address, overview, amenities, google_map, youtube_url, status, } = req.body;
+        const { name, short_description, long_description, address, overview, amenities, google_map, youtube_url, status, type } = req.body;
         const propertyQuery = `
        INSERT INTO properties(name) 
         VALUES ($1) 
@@ -14,8 +14,8 @@ export async function createProperty(req, res, next) {
         console.log(rows);
         const property_id = rows[0].property_id;
         const detailsQuery = `
-     INSERT INTO details (property_id, short_description, long_description, address, overview, amenities, google_map, status)
-    VALUES ($1, $2, $3, $4, $5::jsonb, $6,  $7, $8) 
+     INSERT INTO details (property_id, short_description, long_description, address, overview, amenities, google_map, status, type)
+    VALUES ($1, $2, $3, $4, $5::jsonb, $6,  $7, $8, $9) 
      RETURNING *;
     `;
         const detail = await client.query(detailsQuery, [
@@ -27,6 +27,7 @@ export async function createProperty(req, res, next) {
             amenities,
             google_map,
             status,
+            type
         ]);
         const files = Array.isArray(req.files)
             ? req.files
@@ -186,27 +187,69 @@ export const updateProperty = async (req, res, next) => {
     const client = await pool.connect();
     try {
         const { id } = req.params;
-        const { name, short_description, description, address, amenities, details, } = req.body;
-        console.log("body", req.body);
+        const { name, short_description, long_description, address, amenities, overview, google_map, youtube_url, status, // ✅ Added to match `createProperty`
+        type // ✅ Added to match `createProperty`
+         } = req.body;
+        console.log("Update Request Body:", req.body);
         if (!id) {
             throw new NotFoundError("Property ID is required");
         }
         await client.query("BEGIN");
+        // Check if property exists
         const propertyCheck = await client.query(`SELECT * FROM properties WHERE property_id = $1`, [id]);
         if (propertyCheck.rows.length === 0) {
             throw new NotFoundError("Property not found");
         }
+        // ✅ Update `properties` table
+        let propertyResponse;
+        if (name) {
+            propertyResponse = await client.query(`UPDATE properties 
+         SET name = $1, updated_at = CURRENT_TIMESTAMP
+         WHERE property_id = $2
+         RETURNING *`, [name, id]);
+        }
+        // ✅ Update `details` table
+        let detailsUpdateResult;
+        if (long_description || address || amenities || short_description || overview || overview || google_map || status || type) {
+            const updateDetailsQuery = `
+        UPDATE details
+        SET
+          short_description  = COALESCE($1, short_description),
+          long_description = COALESCE($2, long_description),
+          address = COALESCE($3, address),
+          amenities = COALESCE($4, amenities),
+          overview = COALESCE($5::jsonb, overview),
+          google_map = COALESCE($6, google_map),
+          status = COALESCE($7, status), 
+          "type" = COALESCE($8, "type"),
+          updated_at = CURRENT_TIMESTAMP
+        WHERE property_id = $9
+        RETURNING *;
+      `;
+            detailsUpdateResult = await client.query(updateDetailsQuery, [
+                short_description,
+                long_description,
+                address,
+                amenities,
+                JSON.stringify(overview),
+                google_map,
+                status,
+                type,
+                id,
+            ]);
+        }
+        // ✅ Update images (if new images are provided)
+        let images = null;
         const files = Array.isArray(req.files)
             ? req.files
             : Object.values(req.files || {}).flat();
-        let images = null;
         if (files.length > 0) {
             const imageUrls = [];
             for (const file of files) {
-                const url = await uploadToS3("property", file);
+                const url = await uploadToS3("properties", file);
                 imageUrls.push(url);
             }
-            // ✅ Fetch existing images correctly
+            // Fetch existing images
             const existingImagesResult = await client.query(`SELECT image_url FROM images WHERE property_id = $1`, [id]);
             let existingImages = [];
             if (existingImagesResult.rows.length > 0 &&
@@ -215,51 +258,31 @@ export const updateProperty = async (req, res, next) => {
                     ? existingImagesResult.rows[0].image_url.flat()
                     : [];
             }
-            // ✅ Merge images properly
+            // Merge images and update
             const updatedImages = [...existingImages, ...imageUrls];
-            // ✅ Update the database (Ensure image_url is JSONB)
-            images = await client.query(`UPDATE images 
-       SET image_url = $1::jsonb, updated_at = CURRENT_TIMESTAMP 
-       WHERE property_id = $2
-       RETURNING *;`, [JSON.stringify(updatedImages), id]);
-        }
-        let propertyResponse;
-        if (name) {
-            propertyResponse = await client.query(`UPDATE properties
-         SET name = $1, updated_at = CURRENT_TIMESTAMP
+            images = await client.query(`UPDATE images
+         SET image_url = $1::jsonb, updated_at = CURRENT_TIMESTAMP
          WHERE property_id = $2
-         RETURNING *`, [name, id]);
+         RETURNING *;`, [JSON.stringify(updatedImages), id]);
         }
-        let detailsUpdateResult;
-        if (description || address || amenities || short_description || details) {
-            const updateDetailsQuery = `
-        UPDATE details
-        SET
-          short_description  = COALESCE($1, short_description),
-          description = COALESCE($2, description),
-          address = COALESCE($3, address),
-          amenities = COALESCE($4, amenities),
-          details = COALESCE($5, details),
-          updated_at = CURRENT_TIMESTAMP
-        WHERE property_id = $6
-        RETURNING *;
-      `;
-            const updateDetailsValues = [
-                short_description,
-                description,
-                address,
-                amenities,
-                details,
-                id,
-            ];
-            detailsUpdateResult = await client.query(updateDetailsQuery, updateDetailsValues);
-            console.log("Updated Details:", detailsUpdateResult.rows);
+        // ✅ Update video URL if provided
+        let video = null;
+        if (youtube_url) {
+            video = await client.query(`UPDATE videos
+         SET youtube_url = $1, updated_at = CURRENT_TIMESTAMP
+         WHERE property_id = $2
+         RETURNING *;`, [youtube_url, id]);
         }
         await client.query("COMMIT");
         res.status(200).json({
             error: false,
             message: "Property updated successfully",
-            data: { ...detailsUpdateResult?.rows[0], ...propertyResponse?.rows[0], ...(images?.rows?.[0] ?? {}), },
+            data: {
+                ...propertyResponse?.rows[0],
+                ...detailsUpdateResult?.rows[0],
+                images: images?.rows[0]?.image_url || [],
+                videos: video?.rows[0] || null,
+            },
         });
     }
     catch (error) {
