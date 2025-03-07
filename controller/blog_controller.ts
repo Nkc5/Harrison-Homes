@@ -108,16 +108,37 @@ export const getAllBlogs = async (
   const client = await pool.connect();
 
   try {
+    // Get page and limit from query parameters (default to page 1 and limit 10)
+    const page = parseInt(req.query.page as string) || 1;
+    const limit = parseInt(req.query.limit as string) || 6;
+    const offset = (page - 1) * limit;
+
+    // Query for blogs with pagination
     const query = ` 
-        SELECT * FROM blogs;
+        SELECT * FROM blogs
+        ORDER BY created_at DESC
+        LIMIT $1 OFFSET $2;
       `;
 
-    const project = await client.query(query);
+    const countQuery = `SELECT COUNT(*) FROM blogs;`;
+
+    // Fetch blogs
+    const blogs = await client.query(query, [limit, offset]);
+
+    // Fetch total count for pagination metadata
+    const totalCountResult = await client.query(countQuery);
+    const totalCount = parseInt(totalCountResult.rows[0].count);
 
     res.status(200).json({
       error: false,
       message: "success",
-      data: project.rows,
+      data: blogs.rows,
+      pagination: {
+        total: totalCount,
+        page,
+        limit,
+        totalPages: Math.ceil(totalCount / limit),
+      },
     });
   } catch (error) {
     next(error);
@@ -125,6 +146,10 @@ export const getAllBlogs = async (
     client.release();
   }
 };
+
+
+
+
 
 export const getBlogByID = async (
   req: Request,
