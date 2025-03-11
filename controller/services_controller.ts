@@ -130,7 +130,7 @@ export const updateService = async (
       ? req.files
       : Object.values(req.files || {}).flat();
 
-    const imageUrls: string[] = [];
+
 
     const { name, short_description, long_description } = req.body;
 
@@ -151,6 +151,8 @@ export const updateService = async (
       throw new NotFoundError("service not found");
     }
 
+    const imageUrls: string[] = ifExist.rows[0].image_urls || [];
+
     if (files.length > 0) {
       for (const file of files) {
         const url = await uploadToS3("blogs", file);
@@ -164,7 +166,7 @@ export const updateService = async (
       name = COALESCE($1, name),
       short_description = COALESCE($2, short_description),
       long_description = COALESCE($3, long_description),
-      image_urls = COALESCE($4::jsonb, image_urls),
+      image_urls = CASE WHEN $4::jsonb IS NOT NULL THEN $4::jsonb ELSE image_urls END,
        updated_at = CURRENT_TIMESTAMP
       WHERE service_id = $5
       RETURNING *;
@@ -174,7 +176,7 @@ export const updateService = async (
       name,
       short_description,
       long_description,
-      JSON.stringify(imageUrls),
+      files.length > 0 ? JSON.stringify(imageUrls) : null,
       id,
     ]);
 

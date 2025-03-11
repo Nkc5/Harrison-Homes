@@ -135,9 +135,12 @@ export const getAllProjects = async (
         d.amenities,
         d.overview,
         d.status,
+        d.type,
+        d.google_map,
         d.created_at AS details_created_at,
         d.updated_at AS details_updated_at,
         COALESCE(json_agg(DISTINCT i.image_url) FILTER (WHERE i.image_url IS NOT NULL), '[]') AS image_urls,
+        COALESCE(json_agg(DISTINCT i.floor_image) FILTER (WHERE i.floor_image IS NOT NULL), '[]') AS floor_images,
         COALESCE(json_agg(DISTINCT v.youtube_url) FILTER (WHERE v.youtube_url IS NOT NULL), '[]') AS youtube_urls  
       FROM
         projects p
@@ -150,7 +153,7 @@ export const getAllProjects = async (
      GROUP BY  
         p.project_id, p.name, p.created_at, p.updated_at, 
         d.details_id, d.short_description, d.long_description, 
-        d.address, d.amenities, d.overview, d.status, 
+        d.address, d.amenities, d.overview, d.status,d.type, d.google_map,
         d.created_at, d.updated_at;
     `;
 
@@ -193,14 +196,17 @@ export const getProjectByID = async (
         p.updated_at AS project_updated_at,
         d.details_id,
         d.short_description,
-        d.description,
+        d.long_description,
         d.address,
         d.amenities,
-        d.details,
+        d.overview,
         d.status,
+        d.type,
+         d.google_map,
         d.created_at AS details_created_at,
         d.updated_at AS details_updated_at,
         COALESCE(json_agg(DISTINCT i.image_url) FILTER (WHERE i.image_url IS NOT NULL), '[]') AS image_urls,
+        COALESCE(json_agg(DISTINCT i.floor_image) FILTER (WHERE i.floor_image IS NOT NULL), '[]') AS floor_images,
         COALESCE(json_agg(DISTINCT v.youtube_url) FILTER (WHERE v.youtube_url IS NOT NULL), '[]') AS youtube_urls  
       FROM
         projects p
@@ -213,8 +219,8 @@ export const getProjectByID = async (
        WHERE p.project_id = $1  
      GROUP BY  
         p.project_id, p.name, p.created_at, p.updated_at, 
-        d.details_id, d.short_description, d.description, 
-        d.address, d.amenities, d.details, d.status, 
+        d.details_id, d.short_description, d.long_description, 
+        d.address, d.amenities, d.overview, d.status, d.type,  d.google_map,
         d.created_at, d.updated_at;
     `;
 

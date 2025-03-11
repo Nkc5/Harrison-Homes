@@ -90,6 +90,7 @@ export const getAllProperties = async (req, res, next) => {
         d.amenities,
         d.overview,
         d.status,
+          d.type,
         d.google_map,
         d.created_at AS details_created_at,
         d.updated_at AS details_updated_at,
@@ -106,7 +107,7 @@ export const getAllProperties = async (req, res, next) => {
      GROUP BY  
         p.property_id, p.name, p.created_at, p.updated_at, 
         d.details_id, d.short_description, d.long_description, 
-        d.address, d.amenities, d.overview, d.status, d.google_map, 
+        d.address, d.amenities, d.overview, d.status, d.google_map,   d.type,
         d.created_at, d.updated_at;
     `;
         const property = await client.query(query);
