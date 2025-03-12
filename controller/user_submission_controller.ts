@@ -41,7 +41,8 @@ export const getAllUserSubmission = async (req : Request, res: Response, next : 
     try {
         
         const query = `
-        SELECT * FROM user_submissions;
+        SELECT * FROM user_submissions
+         ORDER BY created_at DESC;
         `
         const {rows} = await client.query(query);
 

@@ -2,6 +2,7 @@ import pool from "../config/db.js";
 import { Request, Response, NextFunction } from "express";
 import { NotFoundError, BadRequestError } from "../utils/customError.js";
 import { uploadToS3 } from "../config/multer.js";
+import * as slugify from "slugify";
 
 export async function createProperty(
   req: Request,
@@ -15,29 +16,32 @@ export async function createProperty(
       name,
       short_description,
       long_description,
+      property_status,
       address,
       overview,
       amenities,
       google_map,
       youtube_url,
       status,
-      type
+      type,
     } = req.body;
 
     const propertyQuery = `
-       INSERT INTO properties(name) 
-        VALUES ($1) 
+       INSERT INTO properties(name, property_status) 
+        VALUES ($1, $2) 
         RETURNING *;
         `;
 
-    const { rows } = await client.query(propertyQuery, [name]);
+    const { rows } = await client.query(propertyQuery, [name, property_status]);
     console.log(rows);
 
     const property_id = rows[0].property_id;
 
+    const slug = (slugify as any).default(name, { lower: true });
+
     const detailsQuery = `
-     INSERT INTO details (property_id, short_description, long_description, address, overview, amenities, google_map, status, type)
-    VALUES ($1, $2, $3, $4, $5::jsonb, $6,  $7, $8, $9) 
+     INSERT INTO details (property_id, short_description, long_description, address, overview, amenities, google_map, status, type, slug)
+    VALUES ($1, $2, $3, $4, $5::jsonb, $6,  $7, $8, $9, 10) 
      RETURNING *;
     `;
     const detail = await client.query(detailsQuery, [
@@ -49,7 +53,8 @@ export async function createProperty(
       amenities,
       google_map,
       status,
-      type
+      type,
+      slug,
     ]);
 
     const files = Array.isArray(req.files)
@@ -115,6 +120,7 @@ export const getAllProperties = async (
       SELECT
         p.property_id,
         p.name AS property_name,
+        p.property_status ,
         p.created_at AS property_created_at,
         p.updated_at AS property_updated_at,
         d.details_id,
@@ -125,6 +131,7 @@ export const getAllProperties = async (
         d.overview,
         d.status,
           d.type,
+          d.slug,
         d.google_map,
         d.created_at AS details_created_at,
         d.updated_at AS details_updated_at,
@@ -139,9 +146,9 @@ export const getAllProperties = async (
       LEFT JOIN
         videos v ON p.property_id = v.property_id
      GROUP BY  
-        p.property_id, p.name, p.created_at, p.updated_at, 
+        p.property_id, p.name, p.property_status, p.created_at, p.updated_at, 
         d.details_id, d.short_description, d.long_description, 
-        d.address, d.amenities, d.overview, d.status, d.google_map,   d.type,
+        d.address, d.amenities, d.overview, d.status, d.google_map,   d.type, d.slug,
         d.created_at, d.updated_at;
     `;
 
@@ -180,6 +187,7 @@ export const getPropertyByID = async (
     SELECT
       p.property_id,
       p.name AS property_name,
+      p.property_status,
       p.created_at AS property_created_at,
       p.updated_at AS property_updated_at,
       d.details_id,
@@ -191,6 +199,7 @@ export const getPropertyByID = async (
       d.status,
       d.google_map,
       d.type,
+      d.slug,
       d.created_at AS details_created_at,
       d.updated_at AS details_updated_at,
       COALESCE(json_agg(DISTINCT i.image_url) FILTER (WHERE i.image_url IS NOT NULL), '[]') AS image_urls,
@@ -205,9 +214,9 @@ export const getPropertyByID = async (
       videos v ON p.property_id = v.property_id
      WHERE p.property_id = $1 
    GROUP BY  
-      p.property_id, p.name, p.created_at, p.updated_at, 
+      p.property_id, p.name, p.property_status, p.created_at, p.updated_at, 
       d.details_id, d.short_description, d.long_description, 
-      d.address, d.amenities, d.overview, d.status, d.google_map, d.type,
+      d.address, d.amenities, d.overview, d.status, d.google_map, d.type, d.slug,
       d.created_at, d.updated_at;
   `;
 
@@ -240,6 +249,7 @@ export const updateProperty = async (
     const { id } = req.params;
     const {
       name,
+      property_status,
       short_description,
       long_description,
       address,
@@ -248,7 +258,7 @@ export const updateProperty = async (
       google_map,
       youtube_url,
       status, // ✅ Added to match `createProperty`
-      type // ✅ Added to match `createProperty`
+      type, // ✅ Added to match `createProperty`
     } = req.body;
 
     console.log("Update Request Body:", req.body);
@@ -270,19 +280,36 @@ export const updateProperty = async (
 
     // ✅ Update `properties` table
     let propertyResponse;
-    if (name) {
+    let slug;
+
+    if (name || property_status) {
+      slug = (slugify as any).default(name, { lower: true });
+
       propertyResponse = await client.query(
         `UPDATE properties 
-         SET name = $1, updated_at = CURRENT_TIMESTAMP
-         WHERE property_id = $2
+         SET 
+         name = COALESCE($1, name), 
+         property_status = COALESCE($2, property_status), 
+         updated_at = CURRENT_TIMESTAMP
+         WHERE property_id = $3
          RETURNING *`,
-        [name, id]
+        [name, property_status, id]
       );
     }
 
     // ✅ Update `details` table
     let detailsUpdateResult;
-    if (long_description || address || amenities || short_description || overview || overview || google_map || status || type) {
+    if (
+      long_description ||
+      address ||
+      amenities ||
+      short_description ||
+      overview ||
+      overview ||
+      google_map ||
+      status ||
+      type
+    ) {
       const updateDetailsQuery = `
         UPDATE details
         SET
@@ -294,8 +321,9 @@ export const updateProperty = async (
           google_map = COALESCE($6, google_map),
           status = COALESCE($7, status), 
           "type" = COALESCE($8, "type"),
+          slug = COALESCE($9, "slug"),
           updated_at = CURRENT_TIMESTAMP
-        WHERE property_id = $9
+        WHERE property_id = $10
         RETURNING *;
       `;
 
@@ -308,6 +336,7 @@ export const updateProperty = async (
         google_map,
         status,
         type,
+        slug,
         id,
       ]);
     }
@@ -350,7 +379,7 @@ export const updateProperty = async (
          WHERE property_id = $2
          RETURNING *;`,
         [JSON.stringify(updatedImages), id]
-      )
+      );
     }
 
     // ✅ Update video URL if provided
@@ -385,7 +414,6 @@ export const updateProperty = async (
     client.release();
   }
 };
-
 
 export const deleteProperty = async (
   req: Request,
@@ -431,9 +459,6 @@ export const deleteProperty = async (
   }
 };
 
-
-
-
 export const deleteImage = async (
   req: Request,
   res: Response,
@@ -464,7 +489,7 @@ export const deleteImage = async (
     }
 
     // Step 3: Remove the image from the JSONB array
-    const updatedImages = existingImages.filter(img => img !== image_url);
+    const updatedImages = existingImages.filter((img) => img !== image_url);
 
     // Step 4: Update the database
     const updateQuery = `
@@ -474,7 +499,10 @@ export const deleteImage = async (
       RETURNING *;
     `;
 
-    const result = await client.query(updateQuery, [JSON.stringify(updatedImages), property_id]);
+    const result = await client.query(updateQuery, [
+      JSON.stringify(updatedImages),
+      property_id,
+    ]);
 
     await client.query("COMMIT");
 

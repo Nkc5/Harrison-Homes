@@ -32,6 +32,7 @@ const createDetailsTable = async () => {
         google_map         TEXT,
         type type_enum DEFAULT 'Upcoming'::type_enum,
          status status_enum ,
+         slug       Text,
           created_at      TIMESTAMP  DEFAULT CURRENT_TIMESTAMP,
         updated_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )

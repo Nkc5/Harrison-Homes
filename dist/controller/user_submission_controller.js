@@ -28,7 +28,8 @@ export const getAllUserSubmission = async (req, res, next) => {
     const client = await pool.connect();
     try {
         const query = `
-        SELECT * FROM user_submissions;
+        SELECT * FROM user_submissions
+         ORDER BY created_at DESC;
         `;
         const { rows } = await client.query(query);
         res.status(200).json({

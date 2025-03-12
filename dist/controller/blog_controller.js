@@ -1,10 +1,11 @@
 import pool from "../config/db.js";
 import { NotFoundError } from "../utils/customError.js";
 import { uploadToS3 } from "../config/multer.js";
+import * as slugify from "slugify";
 export const createBlog = async (req, res, next) => {
     const client = await pool.connect();
     try {
-        const { headline, sub_headline, author, date, body_text, type, blog_id, } = req.body;
+        const { headline, sub_headline, author, date, body_text, type, blog_id } = req.body;
         const files = Array.isArray(req.files)
             ? req.files
             : Object.values(req.files || {}).flat();
@@ -21,20 +22,31 @@ export const createBlog = async (req, res, next) => {
       WHERE blog_id = $2
       RETURNING *;
       `;
-            const image = await client.query(queryImage, [JSON.stringify(imageUrls), blog_id]);
+            const image = await client.query(queryImage, [
+                JSON.stringify(imageUrls),
+                blog_id,
+            ]);
             res.status(201).json({
                 error: false,
                 message: "success",
                 data: image.rows,
             });
         }
+        const slug = slugify.default(headline, { lower: true });
         if (headline || sub_headline || author || date || type) {
             const query = `
-      INSERT INTO blogs (headline, sub_headline, author, date, type)
-      VALUES ($1, $2, $3, $4, $5)
+      INSERT INTO blogs (headline, sub_headline, author, date, type, slug)
+      VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING *;
       `;
-            const { rows } = await client.query(query, [headline, sub_headline, author, date, type]);
+            const { rows } = await client.query(query, [
+                headline,
+                sub_headline,
+                author,
+                date,
+                type,
+                slug,
+            ]);
             res.status(201).json({
                 error: false,
                 message: "success",
@@ -50,10 +62,7 @@ export const createBlog = async (req, res, next) => {
       WHERE blog_id = $2
       RETURNING *;
       `;
-            const { rows } = await client.query(query, [
-                body_text,
-                blog_id,
-            ]);
+            const { rows } = await client.query(query, [body_text, blog_id]);
             res.status(201).json({
                 error: false,
                 message: "success",
@@ -170,6 +179,10 @@ export const updateBlog = async (req, res, next) => {
             // ✅ Merge images properly
             updatedImages = [...existingImages, ...imageUrls];
         }
+        let slug;
+        if (headline) {
+            slug = slugify.default(headline, { lower: true });
+        }
         const query = `
     UPDATE blogs
     SET
@@ -180,8 +193,9 @@ export const updateBlog = async (req, res, next) => {
       body_text= COALESCE($5, body_text),
       type= COALESCE($6, type),
       image_url= COALESCE($7::jsonb, image_url),
+      slug = COALESCE ($8, slug)
       updated_at = CURRENT_TIMESTAMP
-      WHERE blog_id = $8
+      WHERE blog_id = $9
       RETURNING *;
     `;
         await client.query("COMMIT");
@@ -193,6 +207,7 @@ export const updateBlog = async (req, res, next) => {
             body_text,
             type,
             JSON.stringify(updatedImages),
+            slug,
             id,
         ]);
         res.status(200).json({

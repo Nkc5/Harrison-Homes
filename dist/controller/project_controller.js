@@ -1,6 +1,7 @@
 import pool from "../config/db.js";
 import { NotFoundError } from "../utils/customError.js";
 import { uploadToS3 } from "../config/multer.js";
+import * as slugify from "slugify";
 export async function createProjects(req, res, next) {
     const client = await pool.connect();
     try {
@@ -14,9 +15,10 @@ export async function createProjects(req, res, next) {
         const { rows } = await client.query(projectQuery, [name]);
         console.log(rows);
         const project_id = rows[0].project_id;
+        const slug = slugify.default(name, { lower: true });
         const detailsQuery = `
-      INSERT INTO details (project_id, short_description, long_description, address, overview, amenities, google_map, status, type)
-      VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9) 
+      INSERT INTO details (project_id, short_description, long_description, address, overview, amenities, google_map, status, type, slug)
+      VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, 10) 
       RETURNING *;
     `;
         const detail = await client.query(detailsQuery, [
@@ -28,7 +30,8 @@ export async function createProjects(req, res, next) {
             amenities,
             google_map,
             status,
-            type
+            type,
+            slug
         ]);
         const uploadedFiles = req.files;
         const files = uploadedFiles?.files || [];
@@ -98,6 +101,7 @@ export const getAllProjects = async (req, res, next) => {
         d.overview,
         d.status,
         d.type,
+        d.slug,
         d.google_map,
         d.created_at AS details_created_at,
         d.updated_at AS details_updated_at,
@@ -115,7 +119,7 @@ export const getAllProjects = async (req, res, next) => {
      GROUP BY  
         p.project_id, p.name, p.created_at, p.updated_at, 
         d.details_id, d.short_description, d.long_description, 
-        d.address, d.amenities, d.overview, d.status,d.type, d.google_map,
+        d.address, d.amenities, d.overview, d.status,d.type, d.slug, d.google_map,
         d.created_at, d.updated_at;
     `;
         const project = await client.query(query);
@@ -156,6 +160,7 @@ export const getProjectByID = async (req, res, next) => {
         d.overview,
         d.status,
         d.type,
+        d.slug,
          d.google_map,
         d.created_at AS details_created_at,
         d.updated_at AS details_updated_at,
@@ -174,7 +179,7 @@ export const getProjectByID = async (req, res, next) => {
      GROUP BY  
         p.project_id, p.name, p.created_at, p.updated_at, 
         d.details_id, d.short_description, d.long_description, 
-        d.address, d.amenities, d.overview, d.status, d.type,  d.google_map,
+        d.address, d.amenities, d.overview, d.status, d.type, d.slug,  d.google_map,
         d.created_at, d.updated_at;
     `;
         const { rows } = await client.query(query, [id]);
@@ -249,7 +254,9 @@ export const updateProject = async (req, res, next) => {
         }
         // ✅ Update projects table (if name is provided)
         let projectResponse = null;
+        let slug;
         if (name) {
+            slug = slugify.default(name, { lower: true });
             projectResponse = await client.query(`UPDATE projects
          SET name = $1, updated_at = CURRENT_TIMESTAMP
          WHERE project_id = $2
@@ -269,8 +276,9 @@ export const updateProject = async (req, res, next) => {
           google_map = COALESCE($6, google_map),
           status = COALESCE($7, status),
           type = COALESCE($8, type),
+          slug = COALESCE($9, slug),
           updated_at = CURRENT_TIMESTAMP
-        WHERE project_id = $9
+        WHERE project_id = $10
         RETURNING *;
       `;
             const updateDetailsValues = [
@@ -282,6 +290,7 @@ export const updateProject = async (req, res, next) => {
                 google_map,
                 status,
                 type,
+                slug,
                 id,
             ];
             detailsUpdateResult = await client.query(updateDetailsQuery, updateDetailsValues);

@@ -2,6 +2,7 @@ import pool from "../config/db.js";
 import { Request, Response, NextFunction } from "express";
 import { NotFoundError, BadRequestError } from "../utils/customError.js";
 import { uploadToS3 } from "../config/multer.js";
+import * as slugify from "slugify";
 
 export const createBlog = async (
   req: Request,
@@ -11,15 +12,8 @@ export const createBlog = async (
   const client = await pool.connect();
 
   try {
-    const {
-      headline,
-      sub_headline,
-      author,
-      date,
-      body_text,
-      type,
-      blog_id,
-    } = req.body;
+    const { headline, sub_headline, author, date, body_text, type, blog_id } =
+      req.body;
 
     const files = Array.isArray(req.files)
       ? req.files
@@ -40,7 +34,10 @@ export const createBlog = async (
       WHERE blog_id = $2
       RETURNING *;
       `;
-      const image = await client.query(queryImage, [JSON.stringify(imageUrls), blog_id]);
+      const image = await client.query(queryImage, [
+        JSON.stringify(imageUrls),
+        blog_id,
+      ]);
 
       res.status(201).json({
         error: false,
@@ -49,26 +46,32 @@ export const createBlog = async (
       });
     }
 
-    if(headline || sub_headline || author || date || type){
+    const slug = (slugify as any).default(headline, { lower: true });
 
+    if (headline || sub_headline || author || date || type) {
       const query = `
-      INSERT INTO blogs (headline, sub_headline, author, date, type)
-      VALUES ($1, $2, $3, $4, $5)
+      INSERT INTO blogs (headline, sub_headline, author, date, type, slug)
+      VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING *;
-      `
+      `;
 
-      const {rows} = await client.query(query, [headline, sub_headline, author, date, type])
+      const { rows } = await client.query(query, [
+        headline,
+        sub_headline,
+        author,
+        date,
+        type,
+        slug,
+      ]);
 
-       res.status(201).json({
+      res.status(201).json({
         error: false,
         message: "success",
         data: rows[0],
       });
-
     }
 
-    if(body_text){
-      
+    if (body_text) {
       const query = `
       UPDATE blogs
       SET
@@ -77,19 +80,14 @@ export const createBlog = async (
       WHERE blog_id = $2
       RETURNING *;
       `;
-      const { rows } = await client.query(query, [
-      body_text,
-      blog_id,
-    ]);
-    
-    res.status(201).json({
-      error: false,
-      message: "success",
-      data: rows[0],
-    });
-  }
+      const { rows } = await client.query(query, [body_text, blog_id]);
 
-
+      res.status(201).json({
+        error: false,
+        message: "success",
+        data: rows[0],
+      });
+    }
   } catch (error) {
     console.log(error);
     next(error);
@@ -97,8 +95,6 @@ export const createBlog = async (
     client.release();
   }
 };
-
-
 
 export const getAllBlogs = async (
   req: Request,
@@ -146,10 +142,6 @@ export const getAllBlogs = async (
     client.release();
   }
 };
-
-
-
-
 
 export const getBlogByID = async (
   req: Request,
@@ -202,8 +194,7 @@ export const updateBlog = async (
       throw new NotFoundError("id is mandatory");
     }
 
-    const { headline, sub_headline, author, date, body_text, type } =
-      req.body;
+    const { headline, sub_headline, author, date, body_text, type } = req.body;
 
     await client.query("BEGIN");
 
@@ -216,44 +207,43 @@ export const updateBlog = async (
       throw new NotFoundError("Blog not found");
     }
 
-
     const files = Array.isArray(req.files)
-    ? req.files
-    : Object.values(req.files || {}).flat();
+      ? req.files
+      : Object.values(req.files || {}).flat();
 
+    let updatedImages;
 
-    
-    let updatedImages ;
+    if (files.length > 0) {
+      const imageUrls: string[] = [];
+      for (const file of files) {
+        const url = await uploadToS3("blogs", file);
+        imageUrls.push(url);
+      }
 
-  if(files.length > 0){
+      // ✅ Fetch existing images correctly
+      const existingImagesResult = await client.query(
+        `SELECT image_url FROM blogs WHERE blog_id = $1`,
+        [id]
+      );
 
-  const imageUrls: string[] = [];
-  for (const file of files) {
-    const url = await uploadToS3("blogs", file);
-    imageUrls.push(url);
-  }
+      let existingImages: string[] = [];
+      if (
+        existingImagesResult.rows.length > 0 &&
+        existingImagesResult.rows[0].image_url
+      ) {
+        existingImages = Array.isArray(existingImagesResult.rows[0].image_url)
+          ? existingImagesResult.rows[0].image_url.flat()
+          : [];
+      }
 
-  // ✅ Fetch existing images correctly
-  const existingImagesResult = await client.query(
-    `SELECT image_url FROM blogs WHERE blog_id = $1`,
-    [id]
-  );
+      // ✅ Merge images properly
+      updatedImages = [...existingImages, ...imageUrls];
+    }
 
-  let existingImages: string[] = [];
-  if (
-    existingImagesResult.rows.length > 0 &&
-    existingImagesResult.rows[0].image_url
-  ) {
-    existingImages = Array.isArray(existingImagesResult.rows[0].image_url)
-      ? existingImagesResult.rows[0].image_url.flat()
-      : [];
-  }
-
-  // ✅ Merge images properly
-   updatedImages = [...existingImages, ...imageUrls];
-
-}
-
+    let slug;
+    if (headline) {
+      slug = (slugify as any).default(headline, { lower: true });
+    }
 
     const query = `
     UPDATE blogs
@@ -265,8 +255,9 @@ export const updateBlog = async (
       body_text= COALESCE($5, body_text),
       type= COALESCE($6, type),
       image_url= COALESCE($7::jsonb, image_url),
+      slug = COALESCE ($8, slug)
       updated_at = CURRENT_TIMESTAMP
-      WHERE blog_id = $8
+      WHERE blog_id = $9
       RETURNING *;
     `;
 
@@ -280,6 +271,7 @@ export const updateBlog = async (
       body_text,
       type,
       JSON.stringify(updatedImages),
+      slug,
       id,
     ]);
 
@@ -389,7 +381,6 @@ export const getAllBlogsType = async (
     client.release();
   }
 };
-
 
 export const getBlogTypeById = async (
   req: Request,
