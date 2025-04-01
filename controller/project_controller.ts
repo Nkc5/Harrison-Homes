@@ -44,7 +44,7 @@ export async function createProjects(
 
     const detailsQuery = `
       INSERT INTO details (project_id, short_description, long_description, address, overview, amenities, google_map, status, type, slug)
-      VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, 10) 
+      VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10) 
       RETURNING *;
     `;
     const detail = await client.query(detailsQuery, [
@@ -189,10 +189,10 @@ export const getProjectByID = async (
   const client = await pool.connect();
 
   try {
-    const { id } = req.params;
+    const { slug } = req.params;
 
-    if (!id) {
-      throw new NotFoundError("project_id not found");
+    if (!slug) {
+      throw new NotFoundError("slug not found");
     }
 
     const query = `
@@ -224,7 +224,7 @@ export const getProjectByID = async (
         images i ON p.project_id = i.project_id
       LEFT JOIN
         videos v ON p.project_id = v.project_id
-       WHERE p.project_id = $1  
+       WHERE d.slug = $1  
      GROUP BY  
         p.project_id, p.name, p.created_at, p.updated_at, 
         d.details_id, d.short_description, d.long_description, 
@@ -232,7 +232,7 @@ export const getProjectByID = async (
         d.created_at, d.updated_at;
     `;
 
-    const { rows } = await client.query(query, [id]);
+    const { rows } = await client.query(query, [slug]);
 
     if (rows.length === 0) {
       throw new NotFoundError("Project not found");

@@ -41,7 +41,7 @@ export async function createProperty(
 
     const detailsQuery = `
      INSERT INTO details (property_id, short_description, long_description, address, overview, amenities, google_map, status, type, slug)
-    VALUES ($1, $2, $3, $4, $5::jsonb, $6,  $7, $8, $9, 10) 
+    VALUES ($1, $2, $3, $4, $5::jsonb, $6,  $7, $8, $9, $10) 
      RETURNING *;
     `;
     const detail = await client.query(detailsQuery, [
@@ -177,10 +177,10 @@ export const getPropertyByID = async (
   const client = await pool.connect();
 
   try {
-    const { id } = req.params;
+    const { slug } = req.params;
 
-    if (!id) {
-      throw new NotFoundError("property_id not found");
+    if (!slug) {
+      throw new NotFoundError("property slug not found");
     }
 
     const query = `
@@ -212,7 +212,7 @@ export const getPropertyByID = async (
       images i ON p.property_id = i.property_id
     LEFT JOIN
       videos v ON p.property_id = v.property_id
-     WHERE p.property_id = $1 
+     WHERE d.slug = $1 
    GROUP BY  
       p.property_id, p.name, p.property_status, p.created_at, p.updated_at, 
       d.details_id, d.short_description, d.long_description, 
@@ -220,7 +220,7 @@ export const getPropertyByID = async (
       d.created_at, d.updated_at;
   `;
 
-    const { rows } = await client.query(query, [id]);
+    const { rows } = await client.query(query, [slug]);
 
     if (rows.length === 0) {
       throw new NotFoundError("property not found");

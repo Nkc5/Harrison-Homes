@@ -32,8 +32,8 @@ export const createBlog = async (req, res, next) => {
                 data: image.rows,
             });
         }
-        const slug = slugify.default(headline, { lower: true });
         if (headline || sub_headline || author || date || type) {
+            const slug = slugify.default(headline, { lower: true });
             const query = `
       INSERT INTO blogs (headline, sub_headline, author, date, type, slug)
       VALUES ($1, $2, $3, $4, $5, $6)
@@ -119,15 +119,15 @@ export const getAllBlogs = async (req, res, next) => {
 export const getBlogByID = async (req, res, next) => {
     const client = await pool.connect();
     try {
-        const { id } = req.params;
-        if (!id) {
-            throw new NotFoundError("blog_id not found");
+        const { slug } = req.params;
+        if (!slug) {
+            throw new NotFoundError("slug not found");
         }
         const query = `
       SELECT * FROM blogs
-      WHERE blog_id = $1
+      WHERE slug = $1
       `;
-        const { rows } = await client.query(query, [id]);
+        const { rows } = await client.query(query, [slug]);
         if (rows.length === 0) {
             throw new NotFoundError("Blog not found");
         }

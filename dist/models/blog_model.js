@@ -8,14 +8,14 @@ const createBlogTable = async () => {
         CREATE TABLE IF NOT EXISTS blogs(
         id SERIAL PRIMARY KEY,
         blog_id  UUID UNIQUE DEFAULT uuid_generate_v4(),
-        headline  VARCHAR(255),
+        headline  VARCHAR(255) UNIQUE,
         sub_headline  VARCHAR(255),
         author  VARCHAR(100),
         date     DATE,
         body_text   Text,
         image_url  JSONB NOT NULL DEFAULT '[]'::JSONB,
         type    VARCHAR(255),
-        slug       Text,
+        slug       Text ,
         created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )

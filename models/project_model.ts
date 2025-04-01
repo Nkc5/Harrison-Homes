@@ -11,7 +11,7 @@ const createProjectTable = async () => {
         CREATE TABLE IF NOT EXISTS projects(
         id SERIAL PRIMARY KEY,
         project_id    UUID UNIQUE DEFAULT uuid_generate_v4(),
-        name       VARCHAR(100),
+        name       VARCHAR(100) UNIQUE,
           created_at      TIMESTAMP  DEFAULT CURRENT_TIMESTAMP,
         updated_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )

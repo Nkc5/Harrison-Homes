@@ -22,7 +22,7 @@ const createPropertTable = async () => {
         CREATE TABLE IF NOT EXISTS properties(
         id     SERIAL PRIMARY KEY,
         property_id   UUID UNIQUE DEFAULT uuid_generate_v4(),
-        name       VARCHAR(100),
+        name       VARCHAR(100) UNIQUE,
       property_status property_status_enum NOT NULL DEFAULT 'Available',  
         created_at      TIMESTAMP  DEFAULT CURRENT_TIMESTAMP,
         updated_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
